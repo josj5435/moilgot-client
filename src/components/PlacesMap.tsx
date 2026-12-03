@@ -1,0 +1,222 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Candidate, Coordinates } from '../api/client';
+import { kakaoKey, loadKakao } from '../api/kakao';
+import type { KakaoMap, KakaoMaps, Clusterer, MapOverlay } from '../api/kakao';
+import { CandidateInfo } from './CandidateInfo';
+
+export const PlacesMap = memo(function PlacesMap({ candidates, selected, position, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, votingId, voteError, onLocate, locating, locationMessage }:
+  { candidates: Candidate[]; selected: string | null; position: Coordinates | null; onSelect: (id: string | null) => void;
+    onDelete?: (candidate: Candidate) => void; onVote: (candidate: Candidate, value: 'UP' | 'DOWN' | null) => void;
+    votersPublic: boolean; onShowVoters: (candidate: Candidate) => void;
+    canVote: boolean; votingId: string | null; voteError: string; onLocate: () => void; locating: boolean; locationMessage: string }) {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<KakaoMap | null>(null);
+  const mapsRef = useRef<KakaoMaps | null>(null);
+  const clusterRef = useRef<Clusterer | null>(null);
+  const infoBoxRef = useRef<HTMLDivElement>(null);
+  const didFit = useRef(false);
+  const labelsRef = useRef<{ id: string; button: HTMLButtonElement }[]>([]);
+  const selectRef = useRef(onSelect); selectRef.current = onSelect;
+  const hoveredCandidate = useRef<string | null>(null);
+  const leaveTimer = useRef<number | null>(null);
+  const markerLeaveTimer = useRef<number | null>(null);
+  const exitTimer = useRef<number | null>(null);
+  const [exitingId, setExitingId] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  function cancelClose() {
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = null;
+    if (markerLeaveTimer.current !== null) window.clearTimeout(markerLeaveTimer.current);
+    markerLeaveTimer.current = null;
+    if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+    exitTimer.current = null;
+    setExitingId(null);
+  }
+  function showHoveredCandidate(id: string) {
+    cancelClose();
+    hoveredCandidate.current = id;
+    selectRef.current(id);
+  }
+  function beginExit(id: string) {
+    if (hoveredCandidate.current !== id) return;
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = null;
+    if (markerLeaveTimer.current !== null) window.clearTimeout(markerLeaveTimer.current);
+    markerLeaveTimer.current = null;
+    hoveredCandidate.current = null;
+    setExitingId(id);
+    selectRef.current(null);
+    exitTimer.current = window.setTimeout(() => {
+      exitTimer.current = null;
+      setExitingId((current) => current === id ? null : current);
+    }, 200);
+  }
+  function scheduleBoxClose(id: string) {
+    if (hoveredCandidate.current !== id) return;
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = null;
+      beginExit(id);
+    }, 2000);
+  }
+  function leaveMarker(id: string) {
+    if (hoveredCandidate.current !== id) return;
+    if (leaveTimer.current !== null) return;
+    if (markerLeaveTimer.current !== null) window.clearTimeout(markerLeaveTimer.current);
+    markerLeaveTimer.current = window.setTimeout(() => {
+      markerLeaveTimer.current = null;
+      if (infoBoxRef.current?.matches(':hover')) return;
+      beginExit(id);
+    }, 200);
+  }
+  useEffect(() => () => {
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+    if (markerLeaveTimer.current !== null) window.clearTimeout(markerLeaveTimer.current);
+    if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+  }, []);
+  useEffect(() => { if (selected) cancelClose(); }, [selected]);
+  useEffect(() => {
+    let active = true;
+    setError(''); setReady(false); didFit.current = false;
+    loadKakao().then((maps) => {
+      if (!active || !container.current) return;
+      mapsRef.current = maps;
+      mapRef.current = new maps.Map(container.current, { center: new maps.LatLng(37.5665, 126.978), level: 5 });
+      clusterRef.current = new maps.MarkerClusterer({ map: mapRef.current, averageCenter: true, minLevel: 6 });
+      setReady(true);
+    }).catch(() => { if (active) setError(kakaoKey
+      ? '카카오 지도를 불러오지 못했어요. 카카오디벨로퍼스에서 이 앱의 카카오맵 사용 설정이 켜져 있는지, JavaScript 키와 SDK 도메인이 맞는지 확인해 주세요.'
+      : '카카오 지도 키가 설정되지 않아 지도를 표시할 수 없어요. 후보는 목록에서 확인할 수 있습니다.'); });
+    return () => { active = false; clusterRef.current?.clear(); clusterRef.current = null; mapRef.current = null; mapsRef.current = null; };
+  }, [attempt]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !container.current) return;
+    const observer = new ResizeObserver(() => map.relayout());
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [ready]);
+  useEffect(() => {
+    const map = mapRef.current, maps = mapsRef.current, cluster = clusterRef.current;
+    if (!ready || !map || !maps || !cluster) return;
+    const overlays: MapOverlay[] = [];
+    labelsRef.current = [];
+    const listeners: (() => void)[] = [];
+    const markers = candidates.map((candidate, index) => {
+      const point = new maps.LatLng(candidate.latitude, candidate.longitude);
+      const marker = new maps.Marker({ position: point, title: candidate.placeName || candidate.address });
+      const button = document.createElement('button');
+      button.className = 'candidate-marker';
+      labelsRef.current.push({ id: candidate.id, button });
+      button.textContent = String(index + 1); button.setAttribute('aria-label', `${candidate.placeName || candidate.address} 정보 보기`);
+      button.onmouseenter = () => showHoveredCandidate(candidate.id);
+      button.onmouseleave = () => leaveMarker(candidate.id);
+      button.onfocus = () => selectRef.current(candidate.id);
+      button.onclick = () => {
+        selectRef.current(candidate.id);
+        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) window.open(candidate.mapUrl, '_blank', 'noopener,noreferrer');
+      };
+      const overlay = new maps.CustomOverlay({ position: point, content: button, yAnchor: 1.45, zIndex: 3 });
+      overlays.push(overlay);
+      const hover = () => showHoveredCandidate(candidate.id);
+      const leave = () => leaveMarker(candidate.id);
+      const click = () => button.click();
+      maps.event.addListener(marker, 'mouseover', hover); maps.event.addListener(marker, 'mouseout', leave); maps.event.addListener(marker, 'click', click);
+      listeners.push(() => { maps.event.removeListener(marker, 'mouseover', hover); maps.event.removeListener(marker, 'mouseout', leave); maps.event.removeListener(marker, 'click', click); });
+      return marker;
+    });
+    cluster.addMarkers(markers);
+    const showLabels = () => overlays.forEach((overlay) => overlay.setMap(map.getLevel() < 6 ? map : null));
+    showLabels(); maps.event.addListener(map, 'zoom_changed', showLabels);
+    if (!didFit.current && candidates.length && !position) {
+      const bounds = new maps.LatLngBounds(); candidates.forEach((candidate) => bounds.extend(new maps.LatLng(candidate.latitude, candidate.longitude)));
+      map.setBounds(bounds); didFit.current = true;
+    }
+    return () => { cluster.clear(); overlays.forEach((overlay) => overlay.setMap(null)); listeners.forEach((remove) => remove()); maps.event.removeListener(map, 'zoom_changed', showLabels); labelsRef.current = []; };
+  }, [candidates, ready, position]);
+  useEffect(() => { labelsRef.current.forEach(({ id, button }) => button.classList.toggle('selected', id === selected)); }, [selected, candidates, ready]);
+  // Hover selects information without moving the map. Explicit list selection uses focusCandidate below.
+  const activeCandidate = candidates.find((candidate) => candidate.id === selected)
+    ?? candidates.find((candidate) => candidate.id === exitingId);
+  useLayoutEffect(() => {
+    const box = infoBoxRef.current;
+    const canvas = container.current;
+    const map = mapRef.current;
+    const maps = mapsRef.current;
+    if (!activeCandidate || !box || !canvas) return;
+    if (!map || !maps || !ready) {
+      box.style.left = '12px';
+      box.style.top = '90px';
+      box.style.maxHeight = 'calc(100% - 102px)';
+      box.style.visibility = 'visible';
+      return;
+    }
+    const place = () => {
+      const point = map.getProjection().containerPointFromCoords(new maps.LatLng(activeCandidate.latitude, activeCandidate.longitude));
+      const canvasBounds = canvas.getBoundingClientRect();
+      const label = labelsRef.current.find(({ id }) => id === activeCandidate.id)?.button;
+      const labelBounds = map.getLevel() < 6 && label?.isConnected ? label.getBoundingClientRect() : null;
+      const hasLabel = Boolean(labelBounds?.width && labelBounds.height);
+      const markerX = hasLabel && labelBounds ? labelBounds.left + labelBounds.width / 2 - canvasBounds.left : point.x;
+      const markerTop = hasLabel && labelBounds ? labelBounds.top - canvasBounds.top : point.y - 36;
+      const markerBottom = hasLabel && labelBounds ? labelBounds.bottom - canvasBounds.top : point.y;
+      if (markerX < 0 || markerX > canvas.clientWidth || markerBottom < 0 || markerTop > canvas.clientHeight) {
+        box.style.visibility = 'hidden';
+        return;
+      }
+      const gap = 8, edge = 12;
+      const aboveSpace = Math.max(0, markerTop - gap - edge);
+      const belowSpace = Math.max(0, canvas.clientHeight - markerBottom - gap - edge);
+      const fullHeight = box.scrollHeight;
+      const above = aboveSpace >= fullHeight || (aboveSpace >= belowSpace && belowSpace < fullHeight);
+      const available = above ? aboveSpace : belowSpace;
+      const height = Math.min(fullHeight, available);
+      const left = Math.max(edge, Math.min(markerX - box.offsetWidth / 2, canvas.clientWidth - box.offsetWidth - edge));
+      box.style.left = `${left}px`;
+      box.style.top = `${above ? markerTop - gap - height : markerBottom + gap}px`;
+      box.style.maxHeight = `${available}px`;
+      box.style.visibility = 'visible';
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(canvas);
+    maps.event.addListener(map, 'center_changed', place);
+    maps.event.addListener(map, 'zoom_changed', place);
+    return () => {
+      observer.disconnect();
+      maps.event.removeListener(map, 'center_changed', place);
+      maps.event.removeListener(map, 'zoom_changed', place);
+    };
+  }, [activeCandidate, ready]);
+  useEffect(() => {
+    const map = mapRef.current, maps = mapsRef.current;
+    if (ready && position && map && maps) { map.panTo(new maps.LatLng(position.latitude, position.longitude)); didFit.current = true; }
+  }, [position, ready]);
+  useEffect(() => {
+    const containerElement = container.current;
+    function focus(event: Event) {
+      cancelClose(); hoveredCandidate.current = null;
+      const candidate = candidates.find((item) => item.id === (event as CustomEvent<string>).detail);
+      if (candidate && mapRef.current && mapsRef.current) { mapRef.current.setLevel(3); mapRef.current.panTo(new mapsRef.current.LatLng(candidate.latitude, candidate.longitude)); }
+    }
+    containerElement?.addEventListener('focusCandidate', focus);
+    return () => containerElement?.removeEventListener('focusCandidate', focus);
+  }, [candidates]);
+  return <section className="places-map" aria-label="추천 장소 지도">
+    <div ref={container} id="places-map-canvas" className="map-canvas" />
+    {!ready && <div className="map-state"><span className="large-pin">⌖</span><h2>{error ? '함께 고를 장소' : '지도를 불러오고 있어요'}</h2><p>{error || '잠시만 기다려 주세요.'}</p>{kakaoKey && error && <button className="secondary-button" onClick={() => setAttempt((value) => value + 1)}>다시 불러오기</button>}</div>}
+    <div className="map-toolbar"><span className="map-count">추천 장소 {candidates.length}개</span><button className="secondary-button" onClick={onLocate} disabled={locating}>⌖ {locating ? '위치 확인 중' : '현재 위치'}</button></div>
+    {locationMessage && <p className="location-message" role="status">{locationMessage}</p>}
+    {voteError && <p className="map-vote-error" role="alert">{voteError}</p>}
+    {activeCandidate && <div ref={infoBoxRef} className={`map-info-box ${exitingId === activeCandidate.id && selected !== activeCandidate.id ? 'closing' : ''}`} key={activeCandidate.id}
+      onMouseEnter={() => showHoveredCandidate(activeCandidate.id)}
+      onMouseLeave={() => scheduleBoxClose(activeCandidate.id)}
+      onFocusCapture={() => { if (exitingId === activeCandidate.id) showHoveredCandidate(activeCandidate.id); }}>
+      <CandidateInfo candidate={activeCandidate} position={position} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
+        onDelete={onDelete} onVote={onVote} canVote={canVote} votersPublic={votersPublic} onShowVoters={onShowVoters} voting={votingId === activeCandidate.id} />
+    </div>}
+    {ready && !candidates.length && <p className="map-empty-tip">첫 번째 장소를 추천해 보세요.</p>}
+  </section>;
+});
