@@ -24,7 +24,7 @@ export function App() {
   const unavailable = failed || health?.status === 'unavailable';
 
   return (
-    <div className="page">
+    <div className="page home-page">
       <header className="site-header">
         <Brand />
         <nav className="header-nav"><Link className="header-action rooms-action" to="/my-rooms">내 모임</Link></nav>
