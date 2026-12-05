@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
 import type { Room, RoomMe } from '../api/client';
@@ -10,6 +10,7 @@ import { RoomPlaces } from '../components/RoomPlaces';
 import { RoomResult } from '../components/RoomResult';
 import { LegacyIdentities } from '../components/LegacyIdentities';
 import { RoomIdentity } from '../components/RoomIdentity';
+import { recordRoomVisit } from '../recent-rooms';
 
 export function RoomPage() {
   const { roomId } = useParams();
@@ -20,6 +21,7 @@ export function RoomPage() {
   const [error, setError] = useState('');
   const [shareMessage, setShareMessage] = useState('');
   const [retry, setRetry] = useState(0);
+  const currentVisit = useRef<{ roomId: string; userId: string | undefined; at: number } | null>(null);
   const refreshRoom = useCallback(() => setRetry((value) => value + 1), []);
   useEffect(() => { setRoom(null); setMe(null); }, [roomId, user?.id]);
   useEffect(() => {
@@ -36,7 +38,13 @@ export function RoomPage() {
           api<{ room: Room; participantCount: number }>(`/rooms/${roomId}`, { signal: controller.signal }),
           api<RoomMe>(`/rooms/${roomId}/me`, { signal: controller.signal }),
         ]);
-        if (active) { setRoom(data.room); setCount(data.participantCount); setMe(membership); setError(''); }
+        if (active) {
+          setRoom(data.room); setCount(data.participantCount); setMe(membership); setError('');
+          if (currentVisit.current?.roomId !== data.room.id || currentVisit.current.userId !== user?.id) {
+            currentVisit.current = { roomId: data.room.id, userId: user?.id, at: Date.now() };
+          }
+          recordRoomVisit(data.room, membership.role, currentVisit.current.at);
+        }
       } catch (error) { if (active) { setRoom(null); setMe(null); setError(errorMessage(error)); } }
       finally { running = false; }
     }

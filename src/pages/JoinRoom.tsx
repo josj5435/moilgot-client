@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
 import type { Invite } from '../api/client';
 import { useAuth } from '../auth';
@@ -15,6 +15,8 @@ const inviteDeadline = new Intl.DateTimeFormat('ko-KR', {
 
 export function JoinRoom() {
   const { code } = useParams();
+  const [searchParams] = useSearchParams();
+  const reenter = searchParams.get('mode') === 'login';
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [inputCode, setInputCode] = useState('');
@@ -82,7 +84,7 @@ export function JoinRoom() {
           </header>
           <div className="join-card-content">
             {closed && <p className="join-description">개최자는 마감 후 7일 동안 결과를 볼 수 있어요.</p>}
-            {currentInvite.participantAuthLevel === 'LENIENT' ? <AccountPanel key={currentInvite.code} code={currentInvite.code} allowRegister={!closed} /> : closed || currentInvite.requiresGoogle ? <>
+            {currentInvite.participantAuthLevel === 'LENIENT' ? <AccountPanel key={`${currentInvite.code}:${reenter}`} code={currentInvite.code} allowRegister={!closed} reenter={reenter} /> : closed || currentInvite.requiresGoogle ? <>
               {!closed && <p className="join-description">이 모임은 구글 로그인으로 참여해요.</p>}
               <GoogleButton link={user?.authMethod === 'LOGIN_ID' && user.roomId === currentInvite.roomId} />
             </> : <form className="stack-form" onSubmit={join}>

@@ -4,10 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
 import { useAuth } from '../auth';
 
-export function AccountPanel({ code, allowRegister = true }: { code: string; allowRegister?: boolean }) {
+export function AccountPanel({ code, allowRegister = true, reenter = false }: { code: string; allowRegister?: boolean; reenter?: boolean }) {
   const { refresh } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'login' | 'register'>(allowRegister ? 'register' : 'login');
+  const [mode, setMode] = useState<'login' | 'register'>(allowRegister && !reenter ? 'register' : 'login');
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
