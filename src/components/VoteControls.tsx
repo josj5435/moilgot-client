@@ -1,6 +1,42 @@
 import { useEffect, useRef } from 'react';
 import type { Candidate } from '../api/client';
 
+let voteAudioContext: AudioContext | undefined;
+
+function playVoteSound(value: 'UP' | 'DOWN') {
+  if (typeof AudioContext === 'undefined') return;
+
+  try {
+    if (!voteAudioContext || voteAudioContext.state === 'closed') {
+      voteAudioContext = new AudioContext();
+    }
+    const context = voteAudioContext;
+    if (context.state !== 'running') void context.resume().catch(() => {});
+
+    const start = context.currentTime;
+    const end = start + .13;
+    const tone = context.createOscillator();
+    const volume = context.createGain();
+    const [startPitch, endPitch] = value === 'UP' ? [520, 780] : [390, 250];
+
+    tone.frequency.setValueAtTime(startPitch, start);
+    tone.frequency.exponentialRampToValueAtTime(endPitch, end);
+    volume.gain.setValueAtTime(0, start);
+    volume.gain.linearRampToValueAtTime(.09, start + .012);
+    volume.gain.exponentialRampToValueAtTime(.001, end);
+    tone.connect(volume);
+    volume.connect(context.destination);
+    tone.onended = () => {
+      tone.disconnect();
+      volume.disconnect();
+    };
+    tone.start(start);
+    tone.stop(end);
+  } catch {
+    // Browsers may block audio in some environments.
+  }
+}
+
 export function VoteControls({ candidate, canVote, pendingVote, onVote }: {
   candidate: Candidate; canVote: boolean; pendingVote?: Candidate['myVote'];
   onVote: (candidate: Candidate, value: Candidate['myVote']) => void;
@@ -27,7 +63,9 @@ export function VoteControls({ candidate, canVote, pendingVote, onVote }: {
   }, [displayedVote]);
 
   function choose(value: 'UP' | 'DOWN') {
-    if (!saving) onVote(candidate, displayedVote === value ? null : value);
+    if (saving) return;
+    onVote(candidate, displayedVote === value ? null : value);
+    playVoteSound(value);
   }
 
   return <div className="vote-controls" role="group" aria-label={`${candidate.placeName || candidate.address} 투표`}>
