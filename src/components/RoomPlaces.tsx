@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { api, errorMessage } from '../api/client';
 import type { Candidate, Coordinates, Room, RoomMe } from '../api/client';
 import { CandidateForm } from './CandidateForm';
+import { JsonCandidateForm } from './JsonCandidateForm';
 import { PlacesMap } from './PlacesMap';
 import { VoteControls } from './VoteControls';
 import { CandidateVotersDialog, VotersButton } from './CandidateVoters';
@@ -20,8 +21,9 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   const [query, setQuery] = useState('');
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [voteError, setVoteError] = useState(''), [votingId, setVotingId] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false), [searchAvailable, setSearchAvailable] = useState(false);
-  const [register, setRegister] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [{ searchAvailable, jsonImportSupported }, setPlacesConfig] = useState<{ searchAvailable: boolean; jsonImportSupported?: boolean }>({ searchAvailable: false });
+  const [register, setRegister] = useState<'manual' | 'json' | null>(null);
   const [deleting, setDeleting] = useState<Candidate | null>(null), [busy, setBusy] = useState(false);
   const [votersId, setVotersId] = useState<string | null>(null);
   const [position, setPosition] = useState<Coordinates | null>(null), [locating, setLocating] = useState(false);
@@ -81,8 +83,8 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     mounted.current = true;
     void load();
     const configController = new AbortController();
-    api<{ searchAvailable: boolean }>('/places/config', { signal: configController.signal })
-      .then((data) => { if (mounted.current) setSearchAvailable(data.searchAvailable); }).catch(() => {});
+    api<{ searchAvailable: boolean; jsonImportSupported?: boolean }>('/places/config', { signal: configController.signal })
+      .then((data) => { if (mounted.current && !configController.signal.aborted) setPlacesConfig(data); }).catch(() => {});
     const interval = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
     const resume = () => { if (!document.hidden) { void load(); onRefresh(); } };
     document.addEventListener('visibilitychange', resume); window.addEventListener('online', resume);
@@ -166,7 +168,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     } finally { setReviewing(null); }
   }
   function candidateCreated(candidate: Candidate) {
-    setRegister(false);
+    setRegister(null);
     if (candidate.reviewStatus !== 'APPROVED') {
       setNotice(candidate.reviewStatus === 'PENDING' ? '등록했어요. 개최자의 승인을 기다려 주세요.' : '이미 거절된 추천 요청이에요.');
       void refreshAll();
@@ -182,7 +184,10 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     <div className="room-layout places-layout"><aside className="room-dashboard">
       <RoomCountdown expiresAt={room.expiresAt} serverOffset={serverOffset} />
       {children}
-      <section className="dashboard-section candidates-section"><div className="candidate-list-heading"><h2>추천 장소 <span>{candidates.length}</span></h2><button className="primary-button" disabled={!canContribute || me.remainingSuggestions < 1} onClick={() => { setNotice(''); setRegister(true); }}>+ 등록</button></div>
+      <section className="dashboard-section candidates-section"><div className="candidate-list-heading"><h2>추천 장소 <span>{candidates.length}</span></h2><div className="candidate-register-actions">
+        {jsonImportSupported && <button className="secondary-button" disabled={!canContribute || me.remainingSuggestions < 1} onClick={() => { setNotice(''); setRegister('json'); }}>JSON 등록</button>}
+        <button className="primary-button" disabled={!canContribute || me.remainingSuggestions < 1} onClick={() => { setNotice(''); setRegister('manual'); }}>+ 등록</button>
+      </div></div>
         <p className="hint">내 장소 {me.currentCandidateCount}개 · 추가 등록 가능 {me.remainingSuggestions}개</p>
         <p className="hint vote-visibility-note">투표자 {room.voteVisibility === 'PUBLIC' ? '공개 · 닉네임을 확인할 수 있어요.' : '비공개 · 투표 수만 표시해요.'}</p>
         <div className="segmented"><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>전체</button><button aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>내 추천 장소</button></div>
@@ -218,7 +223,8 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     </aside><PlacesMap candidates={visible} selected={selected} position={position} onSelect={setSelected} onDelete={canContribute ? setDeleting : undefined}
       votersPublic={room.voteVisibility === 'PUBLIC'} onShowVoters={showVoters}
       onVote={vote} canVote={canContribute} votingId={votingId} voteError={voteError} onLocate={locate} locating={locating} locationMessage={locationMessage} /></div>
-    {register && canContribute && <CandidateForm room={room} me={me} position={position} searchAvailable={searchAvailable} onClose={() => setRegister(false)} onRefresh={refreshAll} onCreated={candidateCreated} />}
+    {register === 'manual' && canContribute && <CandidateForm room={room} me={me} position={position} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} onCreated={candidateCreated} />}
+    {register === 'json' && canContribute && <JsonCandidateForm room={room} me={me} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} />}
     {votersCandidate && <CandidateVotersDialog room={room} candidate={votersCandidate} onClose={() => setVotersId(null)} />}
     {deleting && <dialog ref={deleteDialog} className="confirm-dialog" onCancel={(event) => { if (busy) event.preventDefault(); else setDeleting(null); }}><h2>이 장소를 삭제할까요?</h2><p><strong>{deleting.placeName || deleting.address}</strong></p><p>{deleting.reviewStatus === 'APPROVED' ? '이 장소와 연결된 투표가 목록에서 제외됩니다.' : '이 장소의 검토 상태가 목록에서 사라집니다.'}</p><div className="inline-actions"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(null)}>취소</button><button className="primary-button" disabled={busy} onClick={() => void remove()}>{busy ? '삭제 중…' : '삭제 확인'}</button></div></dialog>}
   </>;
