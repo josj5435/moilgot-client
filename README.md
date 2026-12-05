@@ -15,6 +15,6 @@ npm run dev
 
 ## 빌드와 배포
 
-`npm run build`의 결과는 `dist/`에 생성됩니다. Vercel에는 이 저장소를 연결하고, [Vercel 설정 예제](deploy/vercel.json.example)를 루트의 `vercel.json`으로 복사해 실제 Render 호스트로 바꿉니다. `/api` 전달 규칙과 `/auth/callback` 등 화면 주소의 리라이트를 함께 적용합니다. 환경변수에는 `VITE_KAKAO_MAP_JS_KEY`를 추가합니다.
+`npm run build`의 결과는 `dist/`에 생성됩니다. Vercel에 이 저장소를 연결하면 루트의 [`vercel.json`](vercel.json)이 `/api` 요청을 운영 Render 서버로 전달하고 `/auth/callback` 등 화면 경로를 처리합니다. 다른 서버에 연결할 때는 `/api` 전달 규칙의 대상 주소를 바꿉니다. Vercel 환경 변수에 `VITE_KAKAO_MAP_JS_KEY`를 추가합니다.
 
-운영 주소를 카카오 SDK 도메인에 추가하고, Supabase에 해당 주소의 `/auth/callback`을 등록합니다. 서버의 `APP_BASE_URL`은 같은 Vercel 주소를 사용합니다. 설정 예제의 API 주소를 운영 호스트로 바꾼 후 배포하세요.
+운영 주소를 카카오 SDK 도메인에 추가하고, Supabase에 해당 주소의 `/auth/callback`을 등록합니다. 서버의 `APP_BASE_URL`은 같은 Vercel 주소를 사용합니다.
