@@ -10,7 +10,7 @@ export type ImportPlace = {
 
 const fields = new Set(['address', 'addressDetail', 'placeName', 'recommendationReason', 'isAnonymous']);
 
-export const placeJsonExample = JSON.stringify([{
+const placeJsonExample = JSON.stringify([{
   address: '서울 중구 세종대로 110',
   placeName: '서울시청',
   addressDetail: '',
@@ -18,17 +18,15 @@ export const placeJsonExample = JSON.stringify([{
 }], null, 2);
 
 export function placeJsonPrompt(remainingSuggestions: number) {
-  return `다음 조건에 맞는 모임 장소를 최대 ${remainingSuggestions}곳 추천해 줘.
-
-지역: [지역 입력]
-모임 조건: [인원, 예산, 원하는 분위기 입력]
-
-모일곳에서 가져올 수 있도록 아래 형식의 JSON 배열만 출력해 줘.
-address는 필수이고 시·구와 건물번호 또는 지번이 포함된 실제 주소를 써 줘. 주소를 확인하지 못한 장소는 제외해 줘.
+  return `address는 필수이고 시·구와 건물번호 또는 지번이 포함된 실제 주소를 써 줘. 주소를 확인하지 못한 장소는 제외해 줘.
 placeName(100자), addressDetail(200자), recommendationReason(1,000자)은 선택이며 모르면 생략해 줘.
 초대 코드, 아이디, 이메일, 좌표는 넣지 마.
 
-${placeJsonExample}`;
+${placeJsonExample}
+
+다음 조건에 맞는 장소를 ${remainingSuggestions}개 추천 해주고, 위 형식의 JSON 배열로만 출력해 줘.
+지역: [지역 입력]
+모임 조건: [인원, 예산, 원하는 분위기 입력]`;
 }
 
 export function parsePlaceJson(value: string): ImportPlace[] {
@@ -37,7 +35,7 @@ export function parsePlaceJson(value: string): ImportPlace[] {
   const fenced = text.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
   let parsed: unknown;
   try { parsed = JSON.parse(fenced?.[1] ?? text); }
-  catch { throw new Error('JSON 형식을 확인해 주세요. 예시를 복사해 비교할 수 있어요.'); }
+  catch { throw new Error('AI 프롬프트에 포함된 예시와 JSON 형식을 비교해 주세요.'); }
   const rows = Array.isArray(parsed) ? parsed : [parsed];
   if (!rows.length || rows.length > 100) throw new Error('JSON에 장소를 1~100개 입력해 주세요.');
 

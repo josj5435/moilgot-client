@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { api, ApiError, errorMessage } from '../api/client';
 import type { Candidate, PlaceSelection, Room, RoomMe } from '../api/client';
-import { MAX_IMPORT_SIZE, parsePlaceJson, placeJsonExample, placeJsonPrompt } from '../api/candidate-import';
+import { MAX_IMPORT_SIZE, parsePlaceJson, placeJsonPrompt } from '../api/candidate-import';
 import type { ImportPlace } from '../api/candidate-import';
 
 type Registration = Omit<ImportPlace, 'address' | 'isAnonymous'> & {
@@ -81,11 +81,12 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
     finally { setReading(false); }
   }
 
-  async function copy(text: string, label: string) {
+  async function copyPrompt() {
+    const text = placeJsonPrompt(me.remainingSuggestions);
     setCopyFallback('');
     try {
       await navigator.clipboard.writeText(text);
-      setCopyStatus(`${label} 복사 완료`);
+      setCopyStatus('AI 프롬프트를 복사했어요.');
     } catch {
       setCopyStatus('아래 내용을 선택해 직접 복사해 주세요.');
       setCopyFallback(text);
@@ -149,8 +150,7 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
       <button type="button" className="info-close" aria-label="JSON 등록 창 닫기" disabled={locked} onClick={onClose}>×</button>
     </header>
     <div className="json-copy-actions">
-      <button type="button" className="secondary-button" onClick={() => void copy(placeJsonExample, 'JSON 형식')}>JSON 형식 복사</button>
-      <button type="button" className="secondary-button" onClick={() => void copy(placeJsonPrompt(me.remainingSuggestions), '프롬프트')}>AI 프롬프트 복사</button>
+      <button type="button" className="secondary-button" disabled={saving} onClick={() => void copyPrompt()}>AI 프롬프트 복사</button>
     </div>
     {copyStatus && <p className="hint" role="status">{copyStatus}</p>}
     {copyFallback && <textarea className="json-input" aria-label="직접 복사할 내용" readOnly value={copyFallback} onFocus={(event) => event.currentTarget.select()} />}
