@@ -1,17 +1,21 @@
 import { useEffect, useRef } from 'react';
 import type { Candidate } from '../api/client';
 
-export function VoteControls({ candidate, canVote, busy, onVote }: {
-  candidate: Candidate; canVote: boolean; busy: boolean;
-  onVote: (candidate: Candidate, value: 'UP' | 'DOWN' | null) => void;
+export function VoteControls({ candidate, canVote, pendingVote, onVote }: {
+  candidate: Candidate; canVote: boolean; pendingVote?: Candidate['myVote'];
+  onVote: (candidate: Candidate, value: Candidate['myVote']) => void;
 }) {
-  const previousVote = useRef(candidate.myVote);
+  const saving = pendingVote !== undefined;
+  const displayedVote = saving ? pendingVote : candidate.myVote;
+  const displayedUpCount = candidate.upCount + Number(displayedVote === 'UP') - Number(candidate.myVote === 'UP');
+  const displayedDownCount = candidate.downCount + Number(displayedVote === 'DOWN') - Number(candidate.myVote === 'DOWN');
+  const previousVote = useRef(displayedVote);
   const upCount = useRef<HTMLSpanElement>(null);
   const downCount = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const before = previousVote.current;
-    const after = candidate.myVote;
+    const after = displayedVote;
     previousVote.current = after;
     if (before === after || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -20,12 +24,16 @@ export function VoteControls({ candidate, canVote, busy, onVote }: {
     const up = before === 'UP' || after === 'UP' ? upCount.current?.animate(keyframes, timing) : undefined;
     const down = before === 'DOWN' || after === 'DOWN' ? downCount.current?.animate(keyframes, timing) : undefined;
     return () => { up?.cancel(); down?.cancel(); };
-  }, [candidate.myVote]);
+  }, [displayedVote]);
+
+  function choose(value: 'UP' | 'DOWN') {
+    if (!saving) onVote(candidate, displayedVote === value ? null : value);
+  }
 
   return <div className="vote-controls" role="group" aria-label={`${candidate.placeName || candidate.address} 투표`}>
-    <button type="button" className="vote-button" aria-pressed={candidate.myVote === 'UP'} disabled={!canVote || busy}
-      onClick={() => onVote(candidate, candidate.myVote === 'UP' ? null : 'UP')}>추천 <span ref={upCount}>{candidate.upCount}</span></button>
-    <button type="button" className="vote-button down" aria-pressed={candidate.myVote === 'DOWN'} disabled={!canVote || busy}
-      onClick={() => onVote(candidate, candidate.myVote === 'DOWN' ? null : 'DOWN')}>비추천 <span ref={downCount}>{candidate.downCount}</span></button>
+    <button type="button" className="vote-button" aria-pressed={displayedVote === 'UP'} disabled={!canVote} aria-disabled={saving || undefined}
+      onClick={() => choose('UP')}>추천 <span ref={upCount}>{displayedUpCount}</span></button>
+    <button type="button" className="vote-button down" aria-pressed={displayedVote === 'DOWN'} disabled={!canVote} aria-disabled={saving || undefined}
+      onClick={() => choose('DOWN')}>비추천 <span ref={downCount}>{displayedDownCount}</span></button>
   </div>;
 }

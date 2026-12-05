@@ -20,7 +20,8 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   const [sort, setSort] = useState<'up_desc' | 'up_asc' | 'down_desc' | 'down_asc'>('up_desc');
   const [query, setQuery] = useState('');
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const [voteError, setVoteError] = useState(''), [votingId, setVotingId] = useState<string | null>(null);
+  const [voteError, setVoteError] = useState('');
+  const [pendingVotes, setPendingVotes] = useState<ReadonlyMap<string, Candidate['myVote']>>(() => new Map());
   const [loaded, setLoaded] = useState(false);
   const [{ searchAvailable, jsonImportSupported }, setPlacesConfig] = useState<{ searchAvailable: boolean; jsonImportSupported?: boolean }>({ searchAvailable: false });
   const [register, setRegister] = useState<'manual' | 'json' | null>(null);
@@ -33,7 +34,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   const mounted = useRef(true);
   const activeRequest = useRef<AbortController | null>(null);
   const generation = useRef(0);
-  const voteInFlight = useRef(false);
+  const votesInFlight = useRef(new Set<string>());
   const notifiedExpiry = useRef('');
   const [expiredDeadline, setExpiredDeadline] = useState<string | null>(null);
   const serverOffset = useMemo(() => Date.parse(room.serverTime) - Date.now(), [room.serverTime]);
@@ -62,6 +63,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
       setCandidates([]); setReviewCandidates([]); setSelected(null); setVotersId(null); setError(errorMessage(error)); onRefresh();
     }
   }, [room.id, room.candidateReviewRequired, sort, onRefresh]);
+  const latestLoad = useRef(load);
   useEffect(() => {
     // Only the countdown ticks each second; the rest of the room updates once at the deadline.
     const expire = () => {
@@ -81,6 +83,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   }, [room.expiresAt, serverOffset, onRefresh]);
   useEffect(() => {
     mounted.current = true;
+    latestLoad.current = load;
     void load();
     const configController = new AbortController();
     api<{ searchAvailable: boolean; jsonImportSupported?: boolean }>('/places/config', { signal: configController.signal })
@@ -127,20 +130,32 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     if (window.matchMedia('(max-width: 700px)').matches) document.getElementById('places-map-canvas')?.scrollIntoView({ block: 'center', behavior: 'auto' });
   }
   async function refreshAll() { await load(); onRefresh(); }
-  const vote = useCallback(async (candidate: Candidate, value: 'UP' | 'DOWN' | null) => {
-    if (voteInFlight.current || !canContribute) return;
-    voteInFlight.current = true; setVotingId(candidate.id); setVoteError('');
+  const vote = useCallback(async (candidate: Candidate, value: Candidate['myVote']) => {
+    if (votesInFlight.current.has(candidate.id) || !canContribute) return;
+    votesInFlight.current.add(candidate.id);
+    setPendingVotes((previous) => new Map(previous).set(candidate.id, value));
+    setVoteError('');
     try {
-      const result = await api<{ candidateId: string; value: 'UP' | 'DOWN' | null; upCount: number; downCount: number }>(
+      const result = await api<{ candidateId: string; value: Candidate['myVote']; upCount: number; downCount: number }>(
         `/rooms/${room.id}/candidates/${candidate.id}/vote`, { method: 'PUT', body: { value } });
+      if (!mounted.current) return;
       setCandidates((previous) => previous.map((item) => item.id === result.candidateId
         ? { ...item, myVote: result.value, upCount: result.upCount, downCount: result.downCount } : item));
-      await load();
+      // Refresh the current sort and cancel older reads without holding the vote controls.
+      void latestLoad.current();
     } catch (error) {
+      if (!mounted.current) return;
       setVoteError(errorMessage(error));
-      await load(); onRefresh();
-    } finally { voteInFlight.current = false; setVotingId(null); }
-  }, [room.id, canContribute, load, onRefresh]);
+      void latestLoad.current().then(onRefresh);
+    } finally {
+      votesInFlight.current.delete(candidate.id);
+      if (mounted.current) setPendingVotes((previous) => {
+        const next = new Map(previous);
+        next.delete(candidate.id);
+        return next;
+      });
+    }
+  }, [room.id, canContribute, onRefresh]);
   async function remove() {
     if (!deleting || busy) return;
     setBusy(true); setError('');
@@ -215,14 +230,14 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
         </details>}
         <div className="candidate-list">{!loaded && !error ? <p className="hint" role="status">추천 장소를 불러오고 있어요…</p> : visible.length === 0 && !error ? <div className="candidates-empty"><span>⌖</span><strong>{scope === 'mine' ? '내 추천 장소가 없어요' : query ? '조건에 맞는 장소가 없어요' : '아직 추천 장소가 없어요'}</strong><p>{query ? '다른 검색어로 찾아보세요.' : '좋은 만남을 위한 첫 장소를 추천해 보세요.'}</p></div> : visible.map((candidate, index) => <article className={`candidate-card ${selected === candidate.id ? 'selected' : ''}`} key={candidate.id}>
           <button className="candidate-card-main" aria-pressed={selected === candidate.id} onClick={() => focusCandidate(candidate)}><span className="candidate-number">{index + 1}</span><div><strong>{candidate.placeName || candidate.address}</strong><p>{candidate.address}{candidate.addressDetail && ` · ${candidate.addressDetail}`}</p>{candidate.recommendationReason && <p className="card-reason">{candidate.recommendationReason}</p>}<small>{candidate.isAnonymous ? '익명 추천' : `${candidate.recommenderName}님의 추천`}{candidate.isMine && ' · 내 장소'}</small></div></button>
-          <div className="candidate-card-actions"><VoteControls candidate={candidate} canVote={canContribute} busy={votingId === candidate.id} onVote={vote} />
+          <div className="candidate-card-actions"><VoteControls candidate={candidate} canVote={canContribute} pendingVote={pendingVotes.get(candidate.id)} onVote={vote} />
             <VotersButton candidate={candidate} isPublic={room.voteVisibility === 'PUBLIC'} onClick={() => setVotersId(candidate.id)} />
             {candidate.isMine && <button className="text-button delete-link" disabled={!canContribute} onClick={() => { setError(''); setDeleting(candidate); }} aria-label={`${candidate.placeName || candidate.address} 삭제`}>삭제</button>}</div>
         </article>)}</div>
       </section>
     </aside><PlacesMap candidates={visible} selected={selected} position={position} onSelect={setSelected} onDelete={canContribute ? setDeleting : undefined}
       votersPublic={room.voteVisibility === 'PUBLIC'} onShowVoters={showVoters}
-      onVote={vote} canVote={canContribute} votingId={votingId} voteError={voteError} onLocate={locate} locating={locating} locationMessage={locationMessage} /></div>
+      onVote={vote} canVote={canContribute} pendingVotes={pendingVotes} voteError={voteError} onLocate={locate} locating={locating} locationMessage={locationMessage} /></div>
     {register === 'manual' && canContribute && <CandidateForm room={room} me={me} position={position} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} onCreated={candidateCreated} />}
     {register === 'json' && canContribute && <JsonCandidateForm room={room} me={me} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} />}
     {votersCandidate && <CandidateVotersDialog room={room} candidate={votersCandidate} onClose={() => setVotersId(null)} />}

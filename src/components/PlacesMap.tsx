@@ -7,11 +7,11 @@ import { CandidateInfo } from './CandidateInfo';
 const mobileMapQuery = '(max-width: 700px)';
 const desktopMarkerQuery = '(min-width: 701px) and (hover: hover) and (pointer: fine)';
 
-export const PlacesMap = memo(function PlacesMap({ candidates, selected, position, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, votingId, voteError, onLocate, locating, locationMessage }:
+export const PlacesMap = memo(function PlacesMap({ candidates, selected, position, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, pendingVotes, voteError, onLocate, locating, locationMessage }:
   { candidates: Candidate[]; selected: string | null; position: Coordinates | null; onSelect: (id: string | null) => void;
     onDelete?: (candidate: Candidate) => void; onVote: (candidate: Candidate, value: 'UP' | 'DOWN' | null) => void;
     votersPublic: boolean; onShowVoters: (candidate: Candidate) => void;
-    canVote: boolean; votingId: string | null; voteError: string; onLocate: () => void; locating: boolean; locationMessage: string }) {
+    canVote: boolean; pendingVotes: ReadonlyMap<string, Candidate['myVote']>; voteError: string; onLocate: () => void; locating: boolean; locationMessage: string }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMap | null>(null);
   const mapsRef = useRef<KakaoMaps | null>(null);
@@ -222,7 +222,7 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
       onMouseLeave={() => scheduleBoxClose(activeCandidate.id)}
       onFocusCapture={() => { if (exitingId === activeCandidate.id) showHoveredCandidate(activeCandidate.id); }}>
       <CandidateInfo candidate={activeCandidate} position={position} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
-        onDelete={onDelete} onVote={onVote} canVote={canVote} votersPublic={votersPublic} onShowVoters={onShowVoters} voting={votingId === activeCandidate.id} />
+        onDelete={onDelete} onVote={onVote} canVote={canVote} votersPublic={votersPublic} onShowVoters={onShowVoters} pendingVote={pendingVotes.get(activeCandidate.id)} />
     </div>}
     {ready && !candidates.length && <p className="map-empty-tip">첫 번째 장소를 추천해 보세요.</p>}
   </section>;
