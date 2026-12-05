@@ -75,7 +75,6 @@
 .vote-button[aria-pressed=true] { border-color: #67894d; background: #e7f0dc; color: #31592e; }
 .vote-button.down { border-color: #e4d6cc; background: #fcf8f4; color: #8e6d5a; }
 .vote-button.down[aria-pressed=true] { border-color: #b98972; background: #f7e8df; color: #814c38; }
-.vote-button[aria-disabled=true] { cursor: progress; }
 .vote-button:disabled { cursor: default; opacity: .62; }
 .map-vote-error { position: absolute; z-index: 6; top: 128px; left: 20px; right: 20px; margin: 0; padding: 10px 13px; border-radius: 8px; color: #9b4f41; background: #fff4edee; font-size: 11px; }
 .delete-link { color: #9b6456; }
