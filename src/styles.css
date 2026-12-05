@@ -95,9 +95,8 @@ button:disabled { cursor: wait; opacity: .6; }
 .flow-heading h1, .room-heading h1, .form-card h1 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -1.4px; line-height: 1.5; }
 .flow-heading > p:not(.eyebrow), .room-heading p { font-size: 13px; color: #7b8573; margin-top: 10px; }
 .flow-heading a { font-size: 12px; color: #52693e; }
-.form-card, .account-panel { background: #fffefa; border: 1px solid #e2e6d9; border-radius: 16px; padding: 32px; max-width: 750px; }
-.account-panel { max-width: 480px; }
-.form-card h2, .account-panel h2 { font-size: 19px; letter-spacing: -.6px; margin: 0 0 12px; }
+.form-card { background: #fffefa; border: 1px solid #e2e6d9; border-radius: 16px; padding: 32px; max-width: 750px; }
+.form-card h2 { font-size: 19px; letter-spacing: -.6px; margin: 0 0 12px; }
 .compact-card { max-width: 530px; }
 .hint { display: block; color: #7e8774; font-size: 11px; line-height: 1.85; margin: 6px 0 0; font-weight: 400; }
 .hint a { color: #52693e; }
@@ -153,6 +152,28 @@ textarea { resize: vertical; min-height: 80px; }
 .identity-strip { display: flex; flex-direction: column; gap: 7px; font-size: 12px; background: #eef3e5; color: #536e3b; border: 1px solid #dbe4ca; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; max-width: 750px; }
 .identity-strip small { font-size: 10px; color: #7d8b6c; }
 .code-input { text-align: center; font-size: 29px !important; font-weight: 700; letter-spacing: 8px; padding: 20px !important; }
+.join-flow { width: 100%; max-width: 520px; margin: 0 auto; }
+.form-card.join-card { padding: 0; }
+.join-card-heading { padding: 25px 30px 23px; border-bottom: 1px solid #e1e7d8; border-radius: 15px 15px 0 0; background: #eef3e7; }
+.join-card-heading h1 { font-size: clamp(22px, 4.4vw, 29px); letter-spacing: -1px; overflow-wrap: anywhere; }
+.join-invite-code { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 9px; color: #536746; font-size: 11px; }
+.join-invite-code strong { color: #3c5630; font-size: 12px; letter-spacing: .11em; }
+.join-deadline { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 6px 0 0; color: #50634a; font-size: 13px; }
+.join-deadline span { font-weight: 600; }
+.join-card-content { padding: 24px 30px 27px; }
+.join-card-content > p[role="status"] { margin: 0; color: #53634e; font-size: 13px; }
+.join-card-content .hint { margin-top: 0; color: #5c6955; }
+.join-card-content .form-error { margin-top: 0; }
+.join-card-content.stack-form, .join-card-content .stack-form { gap: 16px; }
+.join-description { margin: 0 0 15px; color: #53634e; font-size: 13px; line-height: 1.7; }
+.join-methods { margin: 0 0 20px; gap: 4px; padding: 4px; border: 0; overflow: visible; background: #edf1e7; }
+.join-methods button { padding: 8px 6px; border-radius: 6px; background: transparent; color: #53634e; font-size: 13px; }
+.join-methods button[aria-pressed=true] { background: #fffefa; color: #35502b; box-shadow: 0 1px 3px #303e2526; }
+.join-methods button:focus-visible { outline-offset: 2px; }
+.join-help { margin: 16px 0 0; font-size: 12px; }
+.join-help summary { color: #4b643a; }
+.join-help[open] > summary { margin-bottom: 8px; }
+.join-other-code { display: block; width: fit-content; margin: 14px auto 0; padding: 3px; color: #4c623f; font-size: 12px; text-underline-offset: 3px; }
 .pill { display: inline-flex; border: 1px solid #d3dfc3; background: #edf2e6; color: #5e7945; border-radius: 20px; padding: 5px 12px; font-size: 10px; margin-bottom: 12px; letter-spacing: .5px; }
 .room-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 26px; }
 .room-heading-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
@@ -203,7 +224,8 @@ summary { cursor: pointer; color: #637d48; }
 @media (max-width: 850px) { .room-layout { grid-template-columns: 270px 1fr; } .dashboard-section { padding: 19px; } }
 @media (max-width: 650px) {
   .flow-page { padding: 0 20px; } .header-nav { gap: 7px; font-size: 10px; } .header-action { min-height: 32px; padding: 7px 9px; font-size: 10px; }
-  .flow-main { padding-top: 24px; } .form-card, .account-panel { padding: 24px 20px; }
+  .flow-main { padding-top: 24px; } .form-card { padding: 24px 20px; }
+  .join-card-heading, .join-card-content { padding: 21px 20px; }
   .choice-grid { grid-template-columns: 1fr; } .field-row { gap: 12px; }
   .deadline-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .deadline-date { grid-column: 1 / -1; }
   .room-layout { grid-template-columns: 1fr; } .room-map-placeholder { order: -1; min-height: 320px; }

@@ -8,19 +8,25 @@ import { Layout } from '../components/Layout';
 import { AccountPanel } from '../components/AccountPanel';
 import { GoogleButton } from '../components/GoogleButton';
 import { LegacyIdentities } from '../components/LegacyIdentities';
-import { AUTH_DESCRIPTIONS, formatDate } from '../components/RoomFields';
+
+const inviteDeadline = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 
 export function JoinRoom() {
   const { code } = useParams();
   const { user, loading } = useAuth();
   const navigate = useNavigate();
-  const [inputCode, setInputCode] = useState(code ?? '');
+  const [inputCode, setInputCode] = useState('');
   const [invite, setInvite] = useState<Invite | null>(null);
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [retry, setRetry] = useState(0);
+  const currentInvite = invite?.code === code?.toUpperCase() ? invite : null;
+  const closed = currentInvite?.status === 'CLOSED';
+
   useEffect(() => {
     if (!code || loading) return;
     const controller = new AbortController();
@@ -33,28 +39,76 @@ export function JoinRoom() {
       }).catch((error: unknown) => { if (!controller.signal.aborted) setError(errorMessage(error)); })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
-  }, [code, loading, user?.id, user?.authMethod,user?.roomId, retry, navigate]);
-  function lookup(event: FormEvent) { event.preventDefault(); navigate(`/join/${inputCode.trim().toUpperCase()}`); }
-  async function join(event: FormEvent) {
-    event.preventDefault(); if (!invite) return;
-    setBusy(true); setError('');
-    try {
-      const result = await api<{ roomId: string }>('/rooms/join', { method: 'POST', body: { code: invite.code, ...(invite.nickname ? {} : { nickname }) } });
-      navigate(`/rooms/${result.roomId}`);
-    } catch (error) { setError(errorMessage(error)); } finally { setBusy(false); }
+  }, [code, loading, user?.id, user?.authMethod, user?.roomId, retry, navigate]);
+
+  function lookup(event: FormEvent) {
+    event.preventDefault();
+    navigate(`/join/${inputCode}`);
   }
-  return <Layout><div className="flow-heading"><p className="eyebrow">YOU'RE INVITED</p><h1>{invite?.status === 'CLOSED' ? '모임이 마감되었어요' : '우리 모임으로 오세요'}</h1><p>다섯 글자 초대 코드로 함께할 수 있어요.</p></div>
-    {!code ? <form className="form-card stack-form compact-card" onSubmit={lookup}><label>초대 코드<input className="code-input" value={inputCode} onChange={(event) => setInputCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} maxLength={5} minLength={5} pattern="[A-Z0-9]{5}" required autoCapitalize="characters" autoComplete="off" placeholder="A7K2Q" /></label><button className="primary-button">모임방 찾기</button></form> : <>
-      {(checking || loading) && <p role="status">초대 정보를 확인하고 있어요…</p>}
-      <LegacyIdentities/>
-      {user?.authMethod!=='GUEST_LEGACY'&&invite&&<section className="form-card compact-card"><span className="pill">{invite.code}</span><h2>{invite.title??'마감된 모임'}</h2>{invite.expiresAt&&<p className="hint">마감 {formatDate(invite.expiresAt)}</p>}
-        <p className="hint">{AUTH_DESCRIPTIONS[invite.participantAuthLevel!]}</p>
-        {invite.status==='CLOSED'&&<p>개최자만 마감 후 7일 동안 결과를 확인할 수 있어요.</p>}
-        {invite.participantAuthLevel==='LENIENT'?<AccountPanel code={invite.code} allowRegister={invite.status==='OPEN'}/>:invite.requiresGoogle||invite.status==='CLOSED'?<GoogleButton link={user?.authMethod==='LOGIN_ID'&&user.roomId===invite.roomId}/>:<form className="stack-form" onSubmit={join}><label>최초 닉네임<input value={nickname} onChange={e=>setNickname(e.target.value)} minLength={2} maxLength={20} required/></label><p className="hint">이 방에서 변경할 수 없어요.</p><button className="primary-button" disabled={busy}>모임방 입장</button></form>}
-        {invite.status==='CLOSED'&&invite.participantAuthLevel==='STRICT'&&<details><summary>관대 방에서 만든 생성자 아이디가 있나요?</summary><p className="hint">인증 수준을 변경하기 전에 만든 생성자 아이디로도 보존 기간 안에 결과를 볼 수 있어요.</p><AccountPanel code={invite.code} allowRegister={false}/></details>}
-      </section>}
-      {error && <div className="notice"><p className="form-error" role="alert">{error}</p><button className="text-button" onClick={() => setRetry((value) => value + 1)}>다시 확인</button></div>}
-      <p className="hint"><Link to="/join">다른 코드로 입장하기</Link></p>
-    </>}
+
+  async function join(event: FormEvent) {
+    event.preventDefault();
+    if (!currentInvite || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api<{ roomId: string }>('/rooms/join', {
+        method: 'POST', body: { code: currentInvite.code, ...(currentInvite.nickname ? {} : { nickname }) },
+      });
+      navigate(`/rooms/${result.roomId}`);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Layout>
+    <div className="join-flow">
+      {!code ? <section className="form-card join-card">
+        <header className="join-card-heading"><h1>초대 코드로 입장</h1></header>
+        <form className="join-card-content stack-form" onSubmit={lookup}>
+          <label>초대 코드 5자리
+            <input className="code-input" value={inputCode} onChange={(event) => setInputCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))} minLength={5} pattern="[A-Z0-9]{5}" required autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="A7K2Q" />
+          </label>
+          <button className="primary-button">모임방 찾기</button>
+        </form>
+      </section> : <>
+        {user?.authMethod === 'GUEST_LEGACY' ? <LegacyIdentities /> : currentInvite ? <section className="form-card join-card">
+          <header className="join-card-heading">
+            <p className="join-invite-code">초대 코드 <strong>{currentInvite.code}</strong></p>
+            <h1>{currentInvite.title ?? '마감된 모임'}</h1>
+            {currentInvite.expiresAt && <p className="join-deadline"><span>마감</span> <time dateTime={currentInvite.expiresAt}>{inviteDeadline.format(new Date(currentInvite.expiresAt))}</time></p>}
+          </header>
+          <div className="join-card-content">
+            {closed && <p className="join-description">개최자는 마감 후 7일 동안 결과를 볼 수 있어요.</p>}
+            {currentInvite.participantAuthLevel === 'LENIENT' ? <AccountPanel key={currentInvite.code} code={currentInvite.code} allowRegister={!closed} /> : closed || currentInvite.requiresGoogle ? <>
+              {!closed && <p className="join-description">이 모임은 구글 로그인으로 참여해요.</p>}
+              <GoogleButton link={user?.authMethod === 'LOGIN_ID' && user.roomId === currentInvite.roomId} />
+            </> : <form className="stack-form" onSubmit={join}>
+              <label>닉네임
+                <input value={nickname} onChange={(event) => setNickname(event.target.value)} autoComplete="nickname" minLength={2} maxLength={20} required placeholder="2~20자" />
+                <span className="hint">참여 후에는 바꿀 수 없어요.</span>
+              </label>
+              {error && <p className="form-error" role="alert">{error}</p>}
+              <button className="primary-button" disabled={busy}>{busy ? '확인 중…' : '모임 참여하기'}</button>
+            </form>}
+            {closed && currentInvite.participantAuthLevel === 'STRICT' && <details className="join-help join-result-access">
+              <summary>기존 개최자 아이디로 결과 보기</summary>
+              <AccountPanel code={currentInvite.code} allowRegister={false} />
+            </details>}
+          </div>
+        </section> : <section className="form-card join-card">
+          <header className="join-card-heading"><h1>모임 초대</h1></header>
+          <div className="join-card-content">
+            {error ? <>
+              <p className="form-error" role="alert">{error}</p>
+              <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>다시 확인</button>
+            </> : <p role="status">{checking || loading ? '초대 정보를 확인하고 있어요…' : '모임방을 불러오고 있어요…'}</p>}
+          </div>
+        </section>}
+        <Link className="join-other-code" to="/join">다른 코드로 입장하기</Link>
+      </>}
+    </div>
   </Layout>;
 }
