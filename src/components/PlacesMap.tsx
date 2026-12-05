@@ -4,6 +4,9 @@ import { kakaoKey, loadKakao } from '../api/kakao';
 import type { KakaoMap, KakaoMaps, Clusterer, MapOverlay } from '../api/kakao';
 import { CandidateInfo } from './CandidateInfo';
 
+const mobileMapQuery = '(max-width: 700px)';
+const desktopMarkerQuery = '(min-width: 701px) and (hover: hover) and (pointer: fine)';
+
 export const PlacesMap = memo(function PlacesMap({ candidates, selected, position, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, votingId, voteError, onLocate, locating, locationMessage }:
   { candidates: Candidate[]; selected: string | null; position: Coordinates | null; onSelect: (id: string | null) => void;
     onDelete?: (candidate: Candidate) => void; onVote: (candidate: Candidate, value: 'UP' | 'DOWN' | null) => void;
@@ -104,24 +107,26 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
     const overlays: MapOverlay[] = [];
     labelsRef.current = [];
     const listeners: (() => void)[] = [];
+    const desktopMarker = window.matchMedia(desktopMarkerQuery);
     const markers = candidates.map((candidate, index) => {
       const point = new maps.LatLng(candidate.latitude, candidate.longitude);
       const marker = new maps.Marker({ position: point, title: candidate.placeName || candidate.address });
       const button = document.createElement('button');
+      button.type = 'button';
       button.className = 'candidate-marker';
       labelsRef.current.push({ id: candidate.id, button });
       button.textContent = String(index + 1); button.setAttribute('aria-label', `${candidate.placeName || candidate.address} 정보 보기`);
-      button.onmouseenter = () => showHoveredCandidate(candidate.id);
-      button.onmouseleave = () => leaveMarker(candidate.id);
+      const hover = () => { if (desktopMarker.matches) showHoveredCandidate(candidate.id); };
+      const leave = () => { if (desktopMarker.matches) leaveMarker(candidate.id); };
+      button.onmouseenter = hover;
+      button.onmouseleave = leave;
       button.onfocus = () => selectRef.current(candidate.id);
       button.onclick = () => {
         selectRef.current(candidate.id);
-        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) window.open(candidate.mapUrl, '_blank', 'noopener,noreferrer');
+        if (desktopMarker.matches) window.open(candidate.mapUrl, '_blank', 'noopener,noreferrer');
       };
       const overlay = new maps.CustomOverlay({ position: point, content: button, yAnchor: 1.45, zIndex: 3 });
       overlays.push(overlay);
-      const hover = () => showHoveredCandidate(candidate.id);
-      const leave = () => leaveMarker(candidate.id);
       const click = () => button.click();
       maps.event.addListener(marker, 'mouseover', hover); maps.event.addListener(marker, 'mouseout', leave); maps.event.addListener(marker, 'click', click);
       listeners.push(() => { maps.event.removeListener(marker, 'mouseover', hover); maps.event.removeListener(marker, 'mouseout', leave); maps.event.removeListener(marker, 'click', click); });
@@ -136,7 +141,11 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
     }
     return () => { cluster.clear(); overlays.forEach((overlay) => overlay.setMap(null)); listeners.forEach((remove) => remove()); maps.event.removeListener(map, 'zoom_changed', showLabels); labelsRef.current = []; };
   }, [candidates, ready, position]);
-  useEffect(() => { labelsRef.current.forEach(({ id, button }) => button.classList.toggle('selected', id === selected)); }, [selected, candidates, ready]);
+  useEffect(() => {
+    labelsRef.current.forEach(({ id, button }) => {
+      button.setAttribute('aria-pressed', String(id === selected));
+    });
+  }, [selected, candidates, ready]);
   // Hover selects information without moving the map. Explicit list selection uses focusCandidate below.
   const activeCandidate = candidates.find((candidate) => candidate.id === selected)
     ?? candidates.find((candidate) => candidate.id === exitingId);
@@ -146,14 +155,10 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
     const map = mapRef.current;
     const maps = mapsRef.current;
     if (!activeCandidate || !box || !canvas) return;
-    if (!map || !maps || !ready) {
-      box.style.left = '12px';
-      box.style.top = '90px';
-      box.style.maxHeight = 'calc(100% - 102px)';
-      box.style.visibility = 'visible';
-      return;
-    }
+    if (!map || !maps || !ready) return;
+    const mobileMap = window.matchMedia(mobileMapQuery);
     const place = () => {
+      if (mobileMap.matches) return;
       const point = map.getProjection().containerPointFromCoords(new maps.LatLng(activeCandidate.latitude, activeCandidate.longitude));
       const canvasBounds = canvas.getBoundingClientRect();
       const label = labelsRef.current.find(({ id }) => id === activeCandidate.id)?.button;
@@ -163,7 +168,7 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
       const markerTop = hasLabel && labelBounds ? labelBounds.top - canvasBounds.top : point.y - 36;
       const markerBottom = hasLabel && labelBounds ? labelBounds.bottom - canvasBounds.top : point.y;
       if (markerX < 0 || markerX > canvas.clientWidth || markerBottom < 0 || markerTop > canvas.clientHeight) {
-        box.style.visibility = 'hidden';
+        box.style.setProperty('--info-visibility', 'hidden');
         return;
       }
       const gap = 8, edge = 12;
@@ -174,18 +179,20 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
       const available = above ? aboveSpace : belowSpace;
       const height = Math.min(fullHeight, available);
       const left = Math.max(edge, Math.min(markerX - box.offsetWidth / 2, canvas.clientWidth - box.offsetWidth - edge));
-      box.style.left = `${left}px`;
-      box.style.top = `${above ? markerTop - gap - height : markerBottom + gap}px`;
-      box.style.maxHeight = `${available}px`;
-      box.style.visibility = 'visible';
+      box.style.setProperty('--info-left', `${left}px`);
+      box.style.setProperty('--info-top', `${above ? markerTop - gap - height : markerBottom + gap}px`);
+      box.style.setProperty('--info-max-height', `${available}px`);
+      box.style.setProperty('--info-visibility', 'visible');
     };
     place();
     const observer = new ResizeObserver(place);
     observer.observe(canvas);
+    mobileMap.addEventListener('change', place);
     maps.event.addListener(map, 'center_changed', place);
     maps.event.addListener(map, 'zoom_changed', place);
     return () => {
       observer.disconnect();
+      mobileMap.removeEventListener('change', place);
       maps.event.removeListener(map, 'center_changed', place);
       maps.event.removeListener(map, 'zoom_changed', place);
     };
@@ -210,8 +217,8 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
     <div className="map-toolbar"><span className="map-count">추천 장소 {candidates.length}개</span><button className="secondary-button" onClick={onLocate} disabled={locating}>⌖ {locating ? '위치 확인 중' : '현재 위치'}</button></div>
     {locationMessage && <p className="location-message" role="status">{locationMessage}</p>}
     {voteError && <p className="map-vote-error" role="alert">{voteError}</p>}
-    {activeCandidate && <div ref={infoBoxRef} className={`map-info-box ${exitingId === activeCandidate.id && selected !== activeCandidate.id ? 'closing' : ''}`} key={activeCandidate.id}
-      onMouseEnter={() => showHoveredCandidate(activeCandidate.id)}
+    {activeCandidate && <div ref={infoBoxRef} className={`map-info-box ${ready ? 'map-info-positioned' : ''} ${exitingId === activeCandidate.id && selected !== activeCandidate.id ? 'closing' : ''}`} key={activeCandidate.id}
+      onMouseEnter={() => { if (window.matchMedia(desktopMarkerQuery).matches) showHoveredCandidate(activeCandidate.id); }}
       onMouseLeave={() => scheduleBoxClose(activeCandidate.id)}
       onFocusCapture={() => { if (exitingId === activeCandidate.id) showHoveredCandidate(activeCandidate.id); }}>
       <CandidateInfo candidate={activeCandidate} position={position} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}

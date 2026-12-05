@@ -1,4 +1,4 @@
-.places-layout { grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
+.places-layout { --place-selected: #496633; grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
 .places-layout .room-dashboard { max-height: 850px; overflow-y: auto; scrollbar-width: thin; }
 .places-map { position: sticky; top: 20px; height: 680px; min-height: 430px; border-radius: 17px; border: 1px solid #dce3d0; background: #eef1e7; overflow: hidden; isolation: isolate; }
 .map-canvas { width: 100%; height: 100%; }
@@ -25,9 +25,10 @@
 .candidate-filter input, .search-form input { border: 1px solid #d6ddcb; background: white; color: #33482d; border-radius: 8px; padding: 11px 12px; font: inherit; font-size: 12px; min-width: 0; width: 100%; }
 .candidate-list { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 .candidate-card { position: relative; border: 1px solid #e0e5d7; border-radius: 11px; background: #fafbf7; transition: border-color .15s, background .15s; }
-.candidate-card.selected { border-color: #849f65; background: #f1f6e9; }
+.candidate-card.selected { border-color: var(--place-selected); background: #f1f6e9; }
 .candidate-card-main { border: 0; border-radius: 11px; background: transparent; display: flex; gap: 12px; padding: 17px 14px; text-align: left; width: 100%; color: #415536; }
 .candidate-number { flex-shrink: 0; display: flex; width: 23px; height: 23px; justify-content: center; align-items: center; font-size: 11px; border-radius: 50%; background: #e9efde; color: #657e4c; }
+.candidate-card.selected .candidate-number { background: var(--place-selected); color: #fff; }
 .candidate-card-main > div { min-width: 0; }
 .candidate-card-main strong { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; line-height: 1.7; }
 .candidate-card-main p { font-size: 10px; color: #859078; line-height: 1.8; margin: 5px 0; overflow-wrap: anywhere; }
@@ -69,8 +70,8 @@
 .candidate-card-actions .delete-link { margin: 0; font-size: 10px; }
 .vote-controls { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 15px; }
 .candidate-card-actions .vote-controls { margin-top: 0; }
-.vote-button { border: 1px solid #cddcbd; background: #f8fbf4; color: #587445; border-radius: 7px; padding: 7px 9px; font-size: 11px; cursor: pointer; }
-.vote-button span { font-weight: 700; margin-left: 4px; }
+.vote-button { border: 1px solid #cddcbd; background: #f8fbf4; color: #587445; border-radius: 7px; padding: 7px 9px; font-size: 11px; cursor: pointer; transition: background .18s, border-color .18s, color .18s; }
+.vote-button span { display: inline-block; font-weight: 700; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .vote-button[aria-pressed=true] { border-color: #67894d; background: #e7f0dc; color: #31592e; }
 .vote-button.down { border-color: #e4d6cc; background: #fcf8f4; color: #8e6d5a; }
 .vote-button.down[aria-pressed=true] { border-color: #b98972; background: #f7e8df; color: #814c38; }
@@ -81,9 +82,10 @@
 .candidates-empty > span { display: block; font-size: 35px; color: #9cad89; margin-bottom: 15px; }
 .candidates-empty strong { font-size: 12px; }
 .candidates-empty p { font-size: 11px; line-height: 1.9; }
-.candidate-marker { width: 28px; height: 28px; background: #526f39; color: white; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px #20361635; font-size: 11px; font-weight: 700; }
-.candidate-marker:hover, .candidate-marker.selected { background: #bf7b48; transform: scale(1.13); }
-.map-info-box { position: absolute; z-index: 10; visibility: hidden; width: min(365px, calc(100% - 24px)); overflow-y: auto; animation: info-appear .18s ease-out; }
+.candidate-marker { width: 28px; height: 28px; background: #8e583b; color: white; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px #20361635; font-size: 11px; font-weight: 700; }
+.candidate-marker[aria-pressed=true] { background: var(--place-selected); transform: scale(1.13); }
+.map-info-box { position: absolute; z-index: 10; left: var(--info-left, 12px); top: var(--info-top, 90px); max-height: var(--info-max-height, calc(100% - 102px)); width: min(365px, calc(100% - 24px)); overflow-y: auto; animation: info-appear .18s ease-out; }
+.map-info-positioned { visibility: var(--info-visibility, hidden); }
 @keyframes info-appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .map-info-box.closing { opacity: 0; transform: translateY(8px); pointer-events: none; animation: info-disappear .18s ease-in forwards; }
 @keyframes info-disappear { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(8px); } }
@@ -161,13 +163,20 @@ button:focus-visible, a:focus-visible { outline: 3px solid #8ba363; outline-offs
   .location-prompt { flex-direction: column; align-items: flex-start; padding: 16px 19px; }
   .map-toolbar { top: 14px; left: 14px; right: 14px; } .map-toolbar .secondary-button, .map-count { padding: 10px 12px; font-size: 10px; }
   .location-message { top: 59px; left: 14px; right: 14px; font-size: 10px; }
-  .map-info-box { width: min(365px, calc(100% - 24px)); }
+  .map-info-box { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; max-height: min(310px, calc(100% - 112px)); visibility: visible; border-radius: 14px; overscroll-behavior: contain; }
+  .map-info-box .candidate-info { padding: 15px 17px; }
+  .map-info-box .candidate-info h2 { padding-right: 34px; margin: 4px 0; }
+  .map-info-box .info-close { width: 38px; height: 38px; }
+  .map-info-box .place-address, .map-info-box .place-reason, .map-info-box .place-author { margin: 7px 0; }
+  .map-info-box .place-reason { max-height: 54px; }
+  .map-info-box .vote-controls, .map-info-box .info-actions { margin-top: 10px; }
+  .map-info-box .vote-button { min-height: 38px; }
   .candidate-info { padding: 21px; } .candidate-info h2 { font-size: 17px; }
   .place-dialog { padding: 25px 20px; max-height: calc(100dvh - 24px); width: calc(100% - 24px); }
   .place-dialog .field-row { grid-template-columns: 1fr; }
   .dialog-heading h2 { font-size: 21px; }
 }
-@media (prefers-reduced-motion: reduce) { .map-info-box, .map-info-box.closing { animation: none; } .candidate-marker:hover, .candidate-marker.selected { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .map-info-box, .map-info-box.closing { animation: none; } .candidate-marker[aria-pressed=true] { transform: none; } }
 :where(.candidate-review) { margin: .75rem 0; }
 .candidate-review summary { cursor: pointer; font-weight: 650; }
 .candidate-review .review-card { margin-top: .625rem; padding: .75rem; overflow-wrap: anywhere; }

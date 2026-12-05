@@ -5,6 +5,7 @@ import { api, errorMessage } from '../api/client';
 import type { Invite } from '../api/client';
 import { useAuth } from '../auth';
 import { Layout } from '../components/Layout';
+import { EntryHeading } from '../components/EntryHeading';
 import { AccountPanel } from '../components/AccountPanel';
 import { GoogleButton } from '../components/GoogleButton';
 import { LegacyIdentities } from '../components/LegacyIdentities';
@@ -65,24 +66,24 @@ export function JoinRoom() {
     }
   }
 
-  return <Layout>
-    <div className="join-flow">
-      {!code ? <section className="form-card join-card">
-        <header className="join-card-heading"><h1>초대 코드로 입장</h1></header>
-        <form className="join-card-content stack-form" onSubmit={lookup}>
+  return <Layout joining>
+    <div className="entry-flow">
+      {!code ? <section className="form-card entry-card">
+        <EntryHeading><h1>초대 코드로 입장</h1></EntryHeading>
+        <form className="entry-content stack-form" onSubmit={lookup}>
           <label>초대 코드 5자리
             <input className="code-input" value={inputCode} onChange={(event) => setInputCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))} minLength={5} pattern="[A-Z0-9]{5}" required autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="A7K2Q" />
           </label>
           <button className="primary-button">모임방 찾기</button>
         </form>
       </section> : <>
-        {user?.authMethod === 'GUEST_LEGACY' ? <LegacyIdentities /> : currentInvite ? <section className="form-card join-card">
-          <header className="join-card-heading">
+        {user?.authMethod === 'GUEST_LEGACY' ? <LegacyIdentities /> : currentInvite ? <section className="form-card entry-card">
+          <EntryHeading>
             <p className="join-invite-code">초대 코드 <strong>{currentInvite.code}</strong></p>
             <h1>{currentInvite.title ?? '마감된 모임'}</h1>
             {currentInvite.expiresAt && <p className="join-deadline"><span>마감</span> <time dateTime={currentInvite.expiresAt}>{inviteDeadline.format(new Date(currentInvite.expiresAt))}</time></p>}
-          </header>
-          <div className="join-card-content">
+          </EntryHeading>
+          <div className="entry-content">
             {closed && <p className="join-description">개최자는 마감 후 7일 동안 결과를 볼 수 있어요.</p>}
             {currentInvite.participantAuthLevel === 'LENIENT' ? <AccountPanel key={`${currentInvite.code}:${reenter}`} code={currentInvite.code} allowRegister={!closed} reenter={reenter} /> : closed || currentInvite.requiresGoogle ? <>
               {!closed && <p className="join-description">이 모임은 구글 로그인으로 참여해요.</p>}
@@ -100,9 +101,9 @@ export function JoinRoom() {
               <AccountPanel code={currentInvite.code} allowRegister={false} />
             </details>}
           </div>
-        </section> : <section className="form-card join-card">
-          <header className="join-card-heading"><h1>모임 초대</h1></header>
-          <div className="join-card-content">
+        </section> : <section className="form-card entry-card">
+          <EntryHeading><h1>모임 초대</h1></EntryHeading>
+          <div className="entry-content">
             {error ? <>
               <p className="form-error" role="alert">{error}</p>
               <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>다시 확인</button>

@@ -5,6 +5,7 @@ import { api, errorMessage } from '../api/client';
 import type { Room, RoomSettings } from '../api/client';
 import { useAuth } from '../auth';
 import { Layout } from '../components/Layout';
+import { EntryHeading } from '../components/EntryHeading';
 import { LegacyIdentities } from '../components/LegacyIdentities';
 import { RoomFields } from '../components/RoomFields';
 import { GoogleButton } from '../components/GoogleButton';
@@ -66,28 +67,32 @@ export function CreateRoom() {
   }
 
   return <Layout>
-    <div className="flow-heading"><h1>모임방 만들기</h1></div>
-    {loading ? <p role="status">참여 정보를 확인하고 있어요…</p> : user?.authMethod === 'GUEST_LEGACY' ? <LegacyIdentities /> :
-      <form className="form-card compact-card create-room-form" onSubmit={submit}>
-        <RoomFields values={values} onChange={setValues} creation={{
-          defaultDeadline,
-          identities: <div className="field-row create-room-identity">
-            <label>닉네임
-              <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required placeholder="2~20자" />
-              <span className="hint">이름은 나중에 바꿀 수 없어요.</span>
-            </label>
-            {usesLoginId && <label>재입장용 아이디
-              <input value={username} onChange={(event) => setUsername(event.target.value)} pattern="[a-zA-Z0-9_]{4,30}" minLength={4} maxLength={30} required autoComplete="username" placeholder="영문·숫자·밑줄 4~30자" />
-              <span className="hint">초대 코드와 함께 다시 입장할 때 써요.</span>
-            </label>}
-          </div>,
-          candidateReview: <label>추천 장소 공개<select value={candidateReviewRequired ? 'REVIEW' : 'IMMEDIATE'} onChange={(event) => setCandidateReviewRequired(event.target.value === 'REVIEW')}>
-            <option value="IMMEDIATE">등록 즉시 공개</option><option value="REVIEW">개최자 승인 후 공개</option>
-          </select><span className="hint">승인 후 공개를 선택하면 승인된 장소만 투표할 수 있어요. 이 방식은 개설 후 바꿀 수 없어요.</span></label>,
-        }} />
-        {requiresGoogle && <div className="notice"><p>방을 만들려면 구글 로그인이 필요해요.</p><GoogleButton beforeRedirect={saveDraft} /></div>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="primary-button full-button" disabled={busy || requiresGoogle}>{busy ? '만드는 중…' : '방 만들기'} <span aria-hidden="true">↗</span></button>
-      </form>}
+    <div className="entry-flow">
+      {!loading && user?.authMethod === 'GUEST_LEGACY' ? <LegacyIdentities /> : <section className="form-card entry-card">
+        <EntryHeading><h1>모임방 만들기</h1></EntryHeading>
+        {loading ? <div className="entry-content"><p role="status">참여 정보를 확인하고 있어요…</p></div> :
+          <form className="entry-content create-room-form" onSubmit={submit}>
+            <RoomFields values={values} onChange={setValues} creation={{
+              defaultDeadline,
+              identities: <div className="field-row create-room-identity">
+                <label>닉네임
+                  <input value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} required placeholder="2~20자" />
+                  <span className="hint">이름은 나중에 바꿀 수 없어요.</span>
+                </label>
+                {usesLoginId && <label>재입장용 아이디
+                  <input value={username} onChange={(event) => setUsername(event.target.value)} pattern="[a-zA-Z0-9_]{4,30}" minLength={4} maxLength={30} required autoComplete="username" placeholder="영문·숫자·밑줄 4~30자" />
+                  <span className="hint">초대 코드와 함께 다시 입장할 때 써요.</span>
+                </label>}
+              </div>,
+              candidateReview: <label>추천 장소 공개<select value={candidateReviewRequired ? 'REVIEW' : 'IMMEDIATE'} onChange={(event) => setCandidateReviewRequired(event.target.value === 'REVIEW')}>
+                <option value="IMMEDIATE">등록 즉시 공개</option><option value="REVIEW">개최자 승인 후 공개</option>
+              </select><span className="hint">승인 후 공개를 선택하면 승인된 장소만 투표할 수 있어요. 이 방식은 개설 후 바꿀 수 없어요.</span></label>,
+            }} />
+            {requiresGoogle && <div className="notice"><p>방을 만들려면 구글 로그인이 필요해요.</p><GoogleButton beforeRedirect={saveDraft} /></div>}
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button className="primary-button full-button" disabled={busy || requiresGoogle}>{busy ? '만드는 중…' : '방 만들기'} <span aria-hidden="true">↗</span></button>
+          </form>}
+      </section>}
+    </div>
   </Layout>;
 }
