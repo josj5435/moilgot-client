@@ -4,15 +4,17 @@ import { kakaoKey, loadKakao } from '../api/kakao';
 import type { KakaoMap, KakaoMaps, Clusterer, MapOverlay } from '../api/kakao';
 import { useTransitRoute } from '../api/transit';
 import { CandidateInfo } from './CandidateInfo';
+import { MapLocationPicker } from './MapLocationPicker';
 
 const mobileMapQuery = '(max-width: 700px)';
 const desktopMarkerQuery = '(min-width: 701px) and (hover: hover) and (pointer: fine)';
 
-export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected, position, mapCenter, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, voteError, onLocate, locating, locationMessage }:
-  { roomId: string; candidates: Candidate[]; selected: string | null; position: Coordinates | null; mapCenter: Coordinates | null; onSelect: (id: string | null) => void;
+export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected, position, onPositionChange, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, voteError }:
+  { roomId: string; candidates: Candidate[]; selected: string | null; position: Coordinates | null; onSelect: (id: string | null) => void;
+    onPositionChange: (position: Coordinates) => void;
     onDelete?: (candidate: Candidate) => void; onVote: (candidate: Candidate, value: 'UP' | 'DOWN' | null) => void;
     votersPublic: boolean; onShowVoters: (candidate: Candidate) => void;
-    canVote: boolean; voteError: string; onLocate: () => void; locating: boolean; locationMessage: string }) {
+    canVote: boolean; voteError: string }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMap | null>(null);
   const mapsRef = useRef<KakaoMaps | null>(null);
@@ -30,6 +32,7 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [locationOpen, setLocationOpen] = useState(false);
   function cancelClose() {
     if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
     leaveTimer.current = null;
@@ -135,7 +138,7 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
         button.textContent = String(index + 1);
         labels.set(candidate.id, { candidate, button });
         button.setAttribute('aria-label', `${candidate.placeName || candidate.address} 정보 보기`);
-        const hover = () => { if (desktopMarker.matches) showHoveredCandidate(candidate.id); };
+        const hover = () => { if (!button.disabled && desktopMarker.matches) showHoveredCandidate(candidate.id); };
         const leave = () => { if (desktopMarker.matches) leaveMarker(candidate.id); };
         button.onmouseenter = hover;
         button.onmouseleave = leave;
@@ -169,19 +172,20 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
         if (button && button.textContent !== number) button.textContent = number;
       });
     }
-    if (!didFit.current && candidates.length && !mapCenter) {
+    if (!didFit.current && candidates.length && !position && !locationOpen) {
       const bounds = new maps.LatLngBounds(); candidates.forEach((candidate) => bounds.extend(new maps.LatLng(candidate.latitude, candidate.longitude)));
       map.setBounds(bounds); didFit.current = true;
     }
-  }, [candidates, ready, mapCenter]);
+  }, [candidates, ready, position, locationOpen]);
   useLayoutEffect(() => {
     labelsRef.current.forEach(({ button }, id) => {
       const pressed = String(id === selected);
       if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+      button.disabled = locationOpen;
     });
-  }, [selected, candidates, ready]);
+  }, [selected, candidates, ready, locationOpen]);
   // Hover selects information without moving the map. Explicit list selection uses focusCandidate below.
-  const activeCandidate = candidates.find((candidate) => candidate.id === selected)
+  const activeCandidate = locationOpen ? undefined : candidates.find((candidate) => candidate.id === selected)
     ?? candidates.find((candidate) => candidate.id === exitingId);
   const activeId = activeCandidate?.id;
   const transit = useTransitRoute(roomId, activeId, position, selected === activeId);
@@ -236,10 +240,6 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
     };
   }, [activeId, latitude, longitude, ready]);
   useEffect(() => {
-    const map = mapRef.current, maps = mapsRef.current;
-    if (ready && mapCenter && map && maps) { map.panTo(new maps.LatLng(mapCenter.latitude, mapCenter.longitude)); didFit.current = true; }
-  }, [mapCenter, ready]);
-  useEffect(() => {
     const containerElement = container.current;
     function focus(event: Event) {
       cancelClose(); hoveredCandidate.current = null;
@@ -250,10 +250,16 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
     return () => containerElement?.removeEventListener('focusCandidate', focus);
   }, []);
   return <section className="places-map" aria-label="추천 장소 지도">
-    <div ref={container} id="places-map-canvas" className="map-canvas" />
+    <div ref={container} id="places-map-canvas" className="map-canvas" tabIndex={locationOpen ? 0 : undefined}
+      role={locationOpen ? 'group' : undefined} aria-label={locationOpen ? '위치를 지정할 지도' : undefined} />
     {!ready && <div className="map-state"><span className="large-pin">⌖</span><h2>{error ? '함께 고를 장소' : '지도를 불러오고 있어요'}</h2><p>{error || '잠시만 기다려 주세요.'}</p>{kakaoKey && error && <button className="secondary-button" onClick={() => setAttempt((value) => value + 1)}>다시 불러오기</button>}</div>}
-    <div className="map-toolbar"><span className="map-count">추천 장소 {candidates.length}개</span><button className="secondary-button" onClick={onLocate} disabled={locating}>⌖ {locating ? '위치 확인 중' : '현재 위치'}</button></div>
-    {locationMessage && <p className="location-message" role="status">{locationMessage}</p>}
+    <div className="map-toolbar"><span className="map-count">추천 장소 {candidates.length}개</span></div>
+    <MapLocationPicker map={ready ? mapRef.current : null} maps={ready ? mapsRef.current : null} position={position}
+      onOpenChange={(open) => {
+        setLocationOpen(open);
+        if (open) { cancelClose(); hoveredCandidate.current = null; onSelect(null); }
+      }}
+      onConfirm={(next) => { didFit.current = true; onPositionChange(next); }} />
     {voteError && <p className="map-vote-error" role="alert">{voteError}</p>}
     {activeCandidate && <div ref={infoBoxRef} className={`map-info-box ${ready ? 'map-info-positioned' : ''} ${exitingId === activeCandidate.id && selected !== activeCandidate.id ? 'closing' : ''}`} key={activeCandidate.id}
       onMouseEnter={() => { if (window.matchMedia(desktopMarkerQuery).matches) showHoveredCandidate(activeCandidate.id); }}
@@ -262,6 +268,6 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
       <CandidateInfo candidate={activeCandidate} position={position} transit={transit} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
         onDelete={onDelete} onVote={onVote} canVote={canVote} votersPublic={votersPublic} onShowVoters={onShowVoters} />
     </div>}
-    {ready && !candidates.length && <p className="map-empty-tip">첫 번째 장소를 추천해 보세요.</p>}
+    {ready && !candidates.length && !locationOpen && <p className="map-empty-tip">첫 번째 장소를 추천해 보세요.</p>}
   </section>;
 });

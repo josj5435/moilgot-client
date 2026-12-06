@@ -1,4 +1,4 @@
-export const TARGET_LOCATION_ACCURACY = 50;
+const TARGET_LOCATION_ACCURACY = 50;
 const REFINEMENT_TIME_MS = 4000;
 
 export function readAccuratePosition(geolocation: Geolocation, onPosition: PositionCallback, onError: PositionErrorCallback) {

@@ -1,5 +1,6 @@
 export type LatLng = { getLat(): number; getLng(): number };
-export type KakaoMap = { panTo(position: LatLng): void; setCenter(position: LatLng): void; setLevel(level: number): void;
+export type KakaoMap = { panTo(position: LatLng): void; setCenter(position: LatLng): void; getCenter(): LatLng; setLevel(level: number): void;
+  setKeyboardShortcuts(enabled: boolean): void;
   getLevel(): number; getProjection(): { containerPointFromCoords(position: LatLng): { x: number; y: number } };
   setBounds(bounds: { extend(position: LatLng): void }): void; relayout(): void };
 export type MapMarker = { setMap(map: KakaoMap | null): void };

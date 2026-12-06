@@ -19,7 +19,7 @@ export function CandidateInfo({ candidate, position, transit, onClose, onDelete,
     <p className="place-address">{candidate.address}{candidate.addressDetail && ` · ${candidate.addressDetail}`}</p>
     <p className="place-transit" role="status">
       <strong>대중교통</strong>
-      <span>{!position ? '현재 위치 사용 후 조회'
+      <span>{!position ? '지도에서 내 위치를 설정해 주세요'
         : transit === undefined ? '경로를 찾고 있어요…'
         : transit === null ? '이용 가능한 경로가 없어요'
         : transit === 'unavailable' ? '경로를 확인하지 못했어요'
