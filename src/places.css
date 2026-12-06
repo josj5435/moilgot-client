@@ -102,8 +102,13 @@
 .candidate-info h2 { font-size: 19px; letter-spacing: -.6px; line-height: 1.6; margin: 8px 0; overflow-wrap: anywhere; }
 .candidate-info h2 a { color: #486234; text-decoration: none; }
 .place-address { font-size: 11px; color: #8a947e; line-height: 1.8; overflow-wrap: anywhere; }
-.place-transit { display: flex; align-items: baseline; gap: 8px; margin: 8px 0; padding: 6px 9px; border-radius: 7px; background: #edf2e6; color: #4d633d; font-size: 11px; }
-.place-transit strong { flex-shrink: 0; }
+.place-routes { margin: 8px 0; padding: 5px 9px; border-radius: 7px; background: #edf2e6; color: #4d633d; font-size: 11px; }
+.place-routes p { margin: 3px 0; line-height: 1.6; }
+.place-route-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.place-route-table th, .place-route-table td { padding: 4px 3px; text-align: left; }
+.place-route-table thead th { color: #58674e; font-weight: 500; }
+.place-route-table tbody tr { border-top: 1px solid #d8e3ce; }
+.place-route-table td { font-variant-numeric: tabular-nums; }
 .place-reason { font-size: 12px; color: #6a7b5a; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow-y: auto; margin: 15px 0; }
 .place-author { font-size: 10px; color: #82936d; margin-top: 17px; }
 .place-author span { background: #ecf2e2; border-radius: 5px; padding: 3px 6px; margin-left: 8px; }

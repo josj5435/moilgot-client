@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Candidate, Coordinates } from '../api/client';
 import { kakaoKey, loadKakao } from '../api/kakao';
 import type { KakaoMap, KakaoMaps, Clusterer, MapOverlay } from '../api/kakao';
-import { useTransitRoute } from '../api/transit';
+import { useCandidateRoutes } from '../api/routes';
 import { CandidateInfo } from './CandidateInfo';
 import { MapLocationPicker } from './MapLocationPicker';
 
@@ -188,7 +188,7 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
   const activeCandidate = locationOpen ? undefined : candidates.find((candidate) => candidate.id === selected)
     ?? candidates.find((candidate) => candidate.id === exitingId);
   const activeId = activeCandidate?.id;
-  const transit = useTransitRoute(roomId, activeId, position, selected === activeId);
+  const routes = useCandidateRoutes(roomId, activeId, position, selected === activeId);
   const latitude = activeCandidate?.latitude;
   const longitude = activeCandidate?.longitude;
   useLayoutEffect(() => {
@@ -265,7 +265,7 @@ export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected,
       onMouseEnter={() => { if (window.matchMedia(desktopMarkerQuery).matches) showHoveredCandidate(activeCandidate.id); }}
       onMouseLeave={() => scheduleBoxClose(activeCandidate.id)}
       onFocusCapture={() => { if (exitingId === activeCandidate.id) showHoveredCandidate(activeCandidate.id); }}>
-      <CandidateInfo candidate={activeCandidate} position={position} transit={transit} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
+      <CandidateInfo candidate={activeCandidate} position={position} routes={routes} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
         onDelete={onDelete} onVote={onVote} canVote={canVote} votersPublic={votersPublic} onShowVoters={onShowVoters} />
     </div>}
     {ready && !candidates.length && !locationOpen && <p className="map-empty-tip">첫 번째 장소를 추천해 보세요.</p>}

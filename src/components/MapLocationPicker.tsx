@@ -126,7 +126,7 @@ export function MapLocationPicker({ map, maps, position, onOpenChange, onConfirm
       <button type="button" className="info-close" aria-label="위치 설정 취소" onClick={cancel}>×</button>
       {setup.step === 'choose' && <>
         <h2 id={headingId}>내 위치 설정</h2>
-        <p>장소 검색과 거리 계산에 쓸 위치를 정해 주세요. 경로를 조회할 때는 카카오맵에 위치가 전달돼요.</p>
+        <p>장소 검색과 거리 계산에 쓸 위치를 정해 주세요. 경로를 조회할 때는 카카오맵과 카카오모빌리티에 위치가 전달돼요.</p>
         {setup.error && <p className="form-error" role="alert">{setup.error}</p>}
         <div className="map-location-actions">
           <button type="button" className="primary-button" onClick={detect}>자동 설정</button>
