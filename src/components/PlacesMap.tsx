@@ -2,13 +2,14 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Candidate, Coordinates } from '../api/client';
 import { kakaoKey, loadKakao } from '../api/kakao';
 import type { KakaoMap, KakaoMaps, Clusterer, MapOverlay } from '../api/kakao';
+import { useTransitRoute } from '../api/transit';
 import { CandidateInfo } from './CandidateInfo';
 
 const mobileMapQuery = '(max-width: 700px)';
 const desktopMarkerQuery = '(min-width: 701px) and (hover: hover) and (pointer: fine)';
 
-export const PlacesMap = memo(function PlacesMap({ candidates, selected, position, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, voteError, onLocate, locating, locationMessage }:
-  { candidates: Candidate[]; selected: string | null; position: Coordinates | null; onSelect: (id: string | null) => void;
+export const PlacesMap = memo(function PlacesMap({ roomId, candidates, selected, position, mapCenter, onSelect, onDelete, onVote, canVote, votersPublic, onShowVoters, voteError, onLocate, locating, locationMessage }:
+  { roomId: string; candidates: Candidate[]; selected: string | null; position: Coordinates | null; mapCenter: Coordinates | null; onSelect: (id: string | null) => void;
     onDelete?: (candidate: Candidate) => void; onVote: (candidate: Candidate, value: 'UP' | 'DOWN' | null) => void;
     votersPublic: boolean; onShowVoters: (candidate: Candidate) => void;
     canVote: boolean; voteError: string; onLocate: () => void; locating: boolean; locationMessage: string }) {
@@ -168,11 +169,11 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
         if (button && button.textContent !== number) button.textContent = number;
       });
     }
-    if (!didFit.current && candidates.length && !position) {
+    if (!didFit.current && candidates.length && !mapCenter) {
       const bounds = new maps.LatLngBounds(); candidates.forEach((candidate) => bounds.extend(new maps.LatLng(candidate.latitude, candidate.longitude)));
       map.setBounds(bounds); didFit.current = true;
     }
-  }, [candidates, ready, position]);
+  }, [candidates, ready, mapCenter]);
   useLayoutEffect(() => {
     labelsRef.current.forEach(({ button }, id) => {
       const pressed = String(id === selected);
@@ -183,6 +184,7 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
   const activeCandidate = candidates.find((candidate) => candidate.id === selected)
     ?? candidates.find((candidate) => candidate.id === exitingId);
   const activeId = activeCandidate?.id;
+  const transit = useTransitRoute(roomId, activeId, position, selected === activeId);
   const latitude = activeCandidate?.latitude;
   const longitude = activeCandidate?.longitude;
   useLayoutEffect(() => {
@@ -235,8 +237,8 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
   }, [activeId, latitude, longitude, ready]);
   useEffect(() => {
     const map = mapRef.current, maps = mapsRef.current;
-    if (ready && position && map && maps) { map.panTo(new maps.LatLng(position.latitude, position.longitude)); didFit.current = true; }
-  }, [position, ready]);
+    if (ready && mapCenter && map && maps) { map.panTo(new maps.LatLng(mapCenter.latitude, mapCenter.longitude)); didFit.current = true; }
+  }, [mapCenter, ready]);
   useEffect(() => {
     const containerElement = container.current;
     function focus(event: Event) {
@@ -257,7 +259,7 @@ export const PlacesMap = memo(function PlacesMap({ candidates, selected, positio
       onMouseEnter={() => { if (window.matchMedia(desktopMarkerQuery).matches) showHoveredCandidate(activeCandidate.id); }}
       onMouseLeave={() => scheduleBoxClose(activeCandidate.id)}
       onFocusCapture={() => { if (exitingId === activeCandidate.id) showHoveredCandidate(activeCandidate.id); }}>
-      <CandidateInfo candidate={activeCandidate} position={position} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
+      <CandidateInfo candidate={activeCandidate} position={position} transit={transit} onClose={() => { cancelClose(); hoveredCandidate.current = null; onSelect(null); }}
         onDelete={onDelete} onVote={onVote} canVote={canVote} votersPublic={votersPublic} onShowVoters={onShowVoters} />
     </div>}
     {ready && !candidates.length && <p className="map-empty-tip">첫 번째 장소를 추천해 보세요.</p>}

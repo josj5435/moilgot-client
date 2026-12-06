@@ -28,6 +28,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   const [deleting, setDeleting] = useState<Candidate | null>(null), [busy, setBusy] = useState(false);
   const [votersId, setVotersId] = useState<string | null>(null);
   const [position, setPosition] = useState<Coordinates | null>(null), [locating, setLocating] = useState(false);
+  const [mapCenter, setMapCenter] = useState<Coordinates | null>(null);
   const [locationMessage, setLocationMessage] = useState('');
   const [locationPrompt, setLocationPrompt] = useState<boolean | null>(null);
   const deleteDialog = useRef<HTMLDialogElement>(null);
@@ -104,26 +105,38 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     const timer = window.setTimeout(() => setLocationMessage((current) => current === LOCATION_SUCCESS_MESSAGE ? '' : current), 1500);
     return () => window.clearTimeout(timer);
   }, [locationMessage]);
+  const readPosition = useCallback((centerMap: boolean) => {
+    setLocationPrompt(false);
+    if (!navigator.geolocation) {
+      if (centerMap) setLocationMessage('이 브라우저에서는 위치를 확인할 수 없어요. 주소 검색으로 참여해 주세요.');
+      return;
+    }
+    setLocating(true);
+    if (centerMap) setLocationMessage('위치를 확인하고 있어요.');
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (!mounted.current) return;
+      const current = { latitude: coords.latitude, longitude: coords.longitude };
+      setPosition(current); setLocating(false);
+      if (centerMap) { setMapCenter(current); setLocationMessage(LOCATION_SUCCESS_MESSAGE); }
+    }, (error) => {
+      if (!mounted.current) return;
+      setLocating(false);
+      if (centerMap) setLocationMessage(error.code === 1 ? '위치 권한이 없어 기본 지도를 표시해요. 주소로 검색할 수 있습니다.' : '현재 위치를 확인하지 못했어요. 주소로 검색할 수 있습니다.');
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  }, []);
+  const locate = useCallback(() => readPosition(true), [readPosition]);
   useEffect(() => {
     if (!navigator.permissions?.query) { setLocationPrompt(true); return; }
     let active = true;
     void navigator.permissions.query({ name: 'geolocation' })
-      .then((permission) => { if (active) setLocationPrompt(permission.state !== 'granted'); })
+      .then((permission) => {
+        if (!active) return;
+        if (permission.state === 'granted') readPosition(false);
+        else setLocationPrompt(true);
+      })
       .catch(() => { if (active) setLocationPrompt(true); });
     return () => { active = false; };
-  }, []);
-  const locate = useCallback(() => {
-    setLocationPrompt(false);
-    if (!navigator.geolocation) { setLocationMessage('이 브라우저에서는 위치를 확인할 수 없어요. 주소 검색으로 참여해 주세요.'); return; }
-    setLocating(true); setLocationMessage('위치를 확인하고 있어요.');
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      if (!mounted.current) return;
-      setPosition({ latitude: coords.latitude, longitude: coords.longitude }); setLocating(false); setLocationMessage(LOCATION_SUCCESS_MESSAGE);
-    }, (error) => {
-      if (!mounted.current) return;
-      setLocating(false); setLocationMessage(error.code === 1 ? '위치 권한이 없어 기본 지도를 표시해요. 주소로 검색할 수 있습니다.' : '현재 위치를 확인하지 못했어요. 주소로 검색할 수 있습니다.');
-    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
-  }, []);
+  }, [readPosition]);
   function focusCandidate(candidate: Candidate) {
     setSelected(candidate.id);
     document.getElementById('places-map-canvas')?.dispatchEvent(new CustomEvent('focusCandidate', { detail: candidate.id }));
@@ -217,7 +230,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     void refreshAll().then(() => focusCandidate(candidate));
   }
   return <>
-    {locationPrompt && <div className="location-prompt"><div><strong>현재 위치에서 가까운 장소를 찾아볼까요?</strong><p>위치는 지도·검색·길찾기에만 사용하며 저장하지 않습니다. 허용하지 않아도 참여할 수 있어요.</p></div><div className="inline-actions"><button className="secondary-button" onClick={locate}>위치 사용</button><button className="text-button" onClick={() => setLocationPrompt(false)}>나중에</button></div></div>}
+    {locationPrompt && <div className="location-prompt"><div><strong>현재 위치에서 가까운 장소를 찾아볼까요?</strong><p>현재 위치는 장소 검색과 경로 조회 시 카카오맵에 전달되며 모일곳에 저장하지 않아요. 위치를 사용하지 않아도 참여할 수 있어요.</p></div><div className="inline-actions"><button className="secondary-button" onClick={locate}>위치 사용</button><button className="text-button" onClick={() => setLocationPrompt(false)}>나중에</button></div></div>}
     <div className="room-layout places-layout"><aside className="room-dashboard">
       <RoomCountdown expiresAt={room.expiresAt} serverOffset={serverOffset} />
       {children}
@@ -257,7 +270,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
             {candidate.isMine && <button className="text-button delete-link" disabled={!canContribute} onClick={() => { setError(''); setDeleting(candidate); }} aria-label={`${candidate.placeName || candidate.address} 삭제`}>삭제</button>}</div>
         </article>)}</div>
       </section>
-    </aside><PlacesMap candidates={visible} selected={selected} position={position} onSelect={setSelected} onDelete={canContribute ? setDeleting : undefined}
+    </aside><PlacesMap roomId={room.id} candidates={visible} selected={selected} position={position} mapCenter={mapCenter} onSelect={setSelected} onDelete={canContribute ? setDeleting : undefined}
       votersPublic={room.voteVisibility === 'PUBLIC'} onShowVoters={showVoters}
       onVote={vote} canVote={canContribute} voteError={voteError} onLocate={locate} locating={locating} locationMessage={locationMessage} /></div>
     {register === 'manual' && canContribute && <CandidateForm room={room} me={me} position={position} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} onCreated={candidateCreated} />}
