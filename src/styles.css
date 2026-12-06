@@ -181,8 +181,8 @@ textarea { resize: vertical; min-height: 80px; }
 .social-login-actions .social-login-logo { flex: none; width: 20px; height: 20px; margin: 0; }
 .google-login-logo { background: url('./assets/google-login.png') center / contain no-repeat; }
 .naver-login-logo { background: url('./assets/naver-login.png') center / 46px no-repeat; border-radius: 4px; }
-.naver-login-button { background: #087b39; border-color: #087b39; }
-.naver-login-button:hover:not(:disabled) { background: #06642e; }
+.naver-login-button, .naver-login-button:hover:not(:disabled) { background: #03a94d; border-color: #03a94d; }
+.naver-login-button:hover:not(:disabled) { filter: brightness(.94); }
 .google-unavailable { background: #f4f4ee; padding: 14px; border-radius: 8px; }
 .identity-strip { display: flex; flex-direction: column; gap: 7px; font-size: 12px; background: #eef3e5; color: #536e3b; border: 1px solid #dbe4ca; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; max-width: 750px; }
 .identity-strip small { font-size: 10px; color: #7d8b6c; }
