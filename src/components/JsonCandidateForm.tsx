@@ -11,6 +11,7 @@ type Registration = Omit<ImportPlace, 'address' | 'isAnonymous'> & {
 type ImportRow = {
   place: ImportPlace;
   selection?: PlaceSelection;
+  recommendationSource?: 'AI' | 'KAKAO';
   request?: Registration;
   candidate?: Candidate;
   error?: string;
@@ -72,6 +73,7 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
   const [conditions, setConditions] = useState('');
   const [recommending, setRecommending] = useState(false);
   const [recommendationStatus, setRecommendationStatus] = useState('');
+  const recommendationResult = useRef<HTMLParagraphElement>(null);
   const completed = rows.filter((row) => row.candidate && row.candidate.reviewStatus !== 'REJECTED').length;
   const pending = rows.filter((row) => row.candidate?.reviewStatus === 'PENDING').length;
   const remaining = rows.filter((row) => !row.candidate).length;
@@ -83,6 +85,10 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
     element?.showModal();
     return () => { active.current?.abort(); element?.close(); previous?.focus(); };
   }, []);
+
+  useEffect(() => {
+    if (recommendationStatus && !recommending) recommendationResult.current?.scrollIntoView({ block: 'nearest' });
+  }, [recommendationStatus, recommending]);
 
   function changeValue(next: string, filename = '') {
     setValue(next);
@@ -138,19 +144,22 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
     setRecommendationStatus('');
     setRows([]);
     try {
-      const { recommendations } = await api<{ recommendations: { selection: PlaceSelection; recommendationReason: string }[] }>(
+      const { recommendations } = await api<{
+        recommendations: { selection: PlaceSelection; recommendationReason: string; source?: 'AI' | 'KAKAO' }[];
+      }>(
         '/rooms/' + room.id + '/ai-recommendations',
         { method: 'POST', body: { count: requested, region: region.trim(), conditions: conditions.trim() }, signal: controller.signal },
       );
       if (controller.signal.aborted) return;
-      setRows(recommendations.map(({ selection, recommendationReason }) => ({
+      setRows(recommendations.map(({ selection, recommendationReason, source }) => ({
         selection,
+        recommendationSource: source,
         place: { address: selection.address, placeName: selection.placeName ?? '', addressDetail: '', recommendationReason },
       })));
       if (!recommendations.length) {
-        setRecommendationStatus('카카오맵에서 확인된 새 장소가 없어요. 지역을 구체적으로 입력하거나 조건을 바꿔 보세요.');
-      } else if (recommendations.length < requested) {
-        setRecommendationStatus('확인된 새 장소 ' + recommendations.length + '개를 찾았어요.');
+        setRecommendationStatus('새 후보를 찾지 못했어요. 지역에 역이나 건물 이름을 넣고 다시 찾아보세요.');
+      } else {
+        setRecommendationStatus('후보 ' + recommendations.length + '개를 찾았어요. 아래에서 확인하고 등록해 주세요.');
       }
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause));
@@ -224,7 +233,7 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
         <textarea rows={3} maxLength={500} value={conditions} placeholder="6명, 1인당 2만 원 이내, 대화하기 조용한 식당" required
           onChange={(event) => setConditions(event.target.value)} disabled={locked} />
       </label>
-      <p className="hint">입력 내용은 Gemini로 전송돼요. 카카오맵으로 확인한 새 장소만 표시해요.</p>
+      <p className="hint">입력 내용은 Gemini로 전송돼요. 추천 결과를 확인한 뒤 원하는 후보를 등록할 수 있어요.</p>
       <button type="submit" className="primary-button" disabled={locked || !searchAvailable || maxRecommendations < 1 || !region.trim() || !conditions.trim()}>
         {recommending ? '장소를 찾는 중…' : '추천받기'}
       </button>
@@ -247,8 +256,8 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
     </div>
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    {recommending && <p className="hint" role="status">AI가 제안한 장소를 카카오맵에서 확인하고 있어요.</p>}
-    {recommendationStatus && <p className="hint" role="status">{recommendationStatus}</p>}
+    {recommending && <p className="hint" role="status">카카오맵에서 등록할 수 있는 후보를 찾고 있어요.</p>}
+    {recommendationStatus && <p ref={recommendationResult} className="hint" role="status">{recommendationStatus}</p>}
     {rows.length > 0 && <section className="json-preview" aria-label="등록할 장소">
       <h3>장소 {rows.length}개</h3>
       <ol>{rows.map((row, index) => <li key={row.selection?.kakaoPlaceId ?? index}>
@@ -256,6 +265,7 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
         {row.place.placeName && <span>{row.candidate?.address ?? row.place.address}</span>}
         {row.place.addressDetail && <span>{row.place.addressDetail}</span>}
         {row.place.recommendationReason && <span>{row.place.recommendationReason}</span>}
+        {row.recommendationSource === 'KAKAO' && <span className="hint">카카오맵 주변 검색 결과</span>}
         {row.error && <span className="form-error">{row.error}</span>}
         {row.candidate && <span className="json-result">{row.candidate.reviewStatus === 'PENDING' ? '승인 대기' : row.candidate.reviewStatus === 'REJECTED' ? '반려' : '등록 완료'}</span>}
         {fromAi && !row.candidate && <button type="button" className="text-button" disabled={locked}
