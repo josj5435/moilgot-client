@@ -176,6 +176,9 @@ textarea { resize: vertical; min-height: 80px; }
 .divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 18px; color: #939b89; font-size: 10px; }
 .divider:before, .divider:after { content: ''; height: 1px; flex: 1; background: #e4e7dc; }
 .google-area { max-width: 100%; overflow: hidden; font-size: 12px; }
+.social-login-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 5px; margin: -5px; }
+.naver-login-button { background: #087b39; border-color: #087b39; }
+.naver-login-button:hover:not(:disabled) { background: #06642e; }
 .google-unavailable { background: #f4f4ee; padding: 14px; border-radius: 8px; }
 .identity-strip { display: flex; flex-direction: column; gap: 7px; font-size: 12px; background: #eef3e5; color: #536e3b; border: 1px solid #dbe4ca; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; max-width: 750px; }
 .identity-strip small { font-size: 10px; color: #7d8b6c; }

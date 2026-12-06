@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api, errorMessage } from '../api/client';
+import { api, errorMessage, isSocialAuth } from '../api/client';
 import type { Room, RoomMe } from '../api/client';
 import { useAuth } from '../auth';
 import { Layout } from '../components/Layout';
 import { AUTH_DESCRIPTIONS, anonymityLabel, formatDate } from '../components/RoomFields';
-import { GoogleButton } from '../components/GoogleButton';
+import { SocialLogin } from '../components/SocialLogin';
 import { RoomPlaces } from '../components/RoomPlaces';
 import { RoomResult } from '../components/RoomResult';
 import { LegacyIdentities } from '../components/LegacyIdentities';
@@ -69,8 +69,8 @@ export function RoomPage() {
         <summary><span>모임 정보·초대</span>{!me.canContribute && <small>참여 인증 필요</small>}</summary>
         <div className="dashboard-settings-content">
           <section className="dashboard-section"><small>우리 모임의 초대 코드</small><strong className="invite-code">{room.inviteCode}</strong><div className="inline-actions"><button className="primary-button" onClick={copyLink}>링크 복사</button>{typeof navigator.share === 'function' && <button className="secondary-button" onClick={share}>공유</button>}</div><input className="share-url" aria-label="초대 링크" readOnly value={`${window.location.origin}/join/${room.inviteCode}`} onFocus={(event) => event.target.select()} /><p className="hint" role="status">{shareMessage}</p></section>
-          <section className="dashboard-section"><h2>모임 정보</h2>{user?.authMethod==="GOOGLE"&&room.participantAuthLevel==="LENIENT"&&<RoomIdentity roomId={room.id} username={me.username} onConnected={refreshRoom}/>}<dl className="details"><div><dt>참여자</dt><dd>{count}명</dd></div><div><dt>나의 닉네임</dt><dd>{me.nickname}</dd></div><div><dt>추천인 익명화</dt><dd>{anonymityLabel[room.anonymityPolicy]}</dd></div><div><dt>장소 제한</dt><dd>1인당 현재 {room.suggestionLimit}개</dd></div></dl><p className="hint">닉네임은 이 방에서 변경할 수 없습니다.</p>{room.reason && <div className="room-reason"><small>모임을 여는 이유</small><p>{room.reason}</p></div>}</section>
-          <section className="dashboard-section"><h2>{room.participantAuthLevel === 'STRICT' ? '엄격 · 구글 인증' : '관대 · 아이디 참여'}</h2><p className="hint">{AUTH_DESCRIPTIONS[room.participantAuthLevel]}</p>{!me.canContribute && <div className="notice"><p>방이 엄격으로 변경되어 구글 연결이 필요합니다. 기존 닉네임과 기록은 유지됩니다.</p><GoogleButton link allowSeparateLogin={user?.authMethod === 'GUEST_LEGACY'} /></div>}{me.role === 'OWNER' && me.canContribute && user?.authMethod === 'LOGIN_ID' && <details><summary>생성자 계정에 구글 연결</summary><p className="hint">이 계정에 구글 인증을 연결하면 두 방법으로 관리 권한을 복원할 수 있습니다.</p><GoogleButton link /></details>}</section>
+          <section className="dashboard-section"><h2>모임 정보</h2>{isSocialAuth(user?.authMethod) && room.participantAuthLevel === 'LENIENT' && <RoomIdentity roomId={room.id} username={me.username} onConnected={refreshRoom}/>}<dl className="details"><div><dt>참여자</dt><dd>{count}명</dd></div><div><dt>나의 닉네임</dt><dd>{me.nickname}</dd></div><div><dt>추천인 익명화</dt><dd>{anonymityLabel[room.anonymityPolicy]}</dd></div><div><dt>장소 제한</dt><dd>1인당 현재 {room.suggestionLimit}개</dd></div></dl><p className="hint">닉네임은 이 방에서 변경할 수 없습니다.</p>{room.reason && <div className="room-reason"><small>모임을 여는 이유</small><p>{room.reason}</p></div>}</section>
+          <section className="dashboard-section"><h2>{room.participantAuthLevel === 'STRICT' ? '엄격 · 소셜 인증' : '관대 · 아이디 참여'}</h2><p className="hint">{AUTH_DESCRIPTIONS[room.participantAuthLevel]}</p>{!me.canContribute && <div className="notice"><p>방이 엄격으로 변경되어 소셜 계정 연결이 필요해요. 기존 닉네임과 기록은 유지돼요.</p><SocialLogin link allowSeparateLogin={user?.authMethod === 'GUEST_LEGACY'} /></div>}{me.role === 'OWNER' && me.canContribute && user?.authMethod === 'LOGIN_ID' && <details><summary>생성자 계정에 소셜 로그인 연결</summary><p className="hint">소셜 계정을 연결하면 같은 개최자 권한으로 다시 로그인할 수 있어요.</p><SocialLogin link /></details>}</section>
         </div>
       </details>
     </RoomPlaces>

@@ -37,7 +37,8 @@ export async function downloadReport(roomId: string) {
 export type ResultDelivery = { status: 'NOT_READY' | 'PENDING' | 'PROCESSING' | 'RETRY_WAIT' | 'SENT' | 'FAILED' | 'EXPIRED';
   configured: boolean; canRetry: boolean; recipient?: string; attemptCount?: number;
   nextAttemptAt?: string | null; sentAt?: string | null; errorMessage?: string | null };
-export type User = { id: string; authMethod: 'GUEST_LEGACY' | 'LOGIN_ID' | 'GOOGLE'; username: string | null; hasGoogle: boolean; roomId: string | null };
+export type User = { id: string; authMethod: 'GUEST_LEGACY' | 'LOGIN_ID' | 'GOOGLE' | 'NAVER'; username: string | null; hasGoogle: boolean; hasNaver?: boolean; roomId: string | null };
+export const isSocialAuth = (method: User['authMethod'] | undefined) => method === 'GOOGLE' || method === 'NAVER';
 export type SupabaseAuthConfig = { url: string; publishableKey: string };
 export type RoomSettings = {
   title: string; reason: string; anonymityPolicy: 'REQUIRED' | 'OPTIONAL' | 'DISABLED';
@@ -48,7 +49,7 @@ export type Room = Omit<RoomSettings, 'resultEmail' | 'reason'> & {
   version: number; status: 'OPEN' | 'CLOSED'; serverTime: string; ownerNickname?: string | null;
 };
 export type RoomMe = { nickname: string | null; username:string|null; role: 'OWNER' | 'PARTICIPANT'; currentCandidateCount: number; remainingSuggestions: number; canContribute: boolean };
-export type Invite = { code: string; status: 'OPEN' | 'CLOSED'; title?: string; participantAuthLevel?: 'LENIENT' | 'STRICT'; expiresAt?: string; nickname?: string | null; roomId: string | null; isOwner: boolean; requiresGoogle: boolean };
+export type Invite = { code: string; status: 'OPEN' | 'CLOSED'; title?: string; participantAuthLevel?: 'LENIENT' | 'STRICT'; expiresAt?: string; nickname?: string | null; roomId: string | null; isOwner: boolean; requiresSocialLogin?: boolean; requiresGoogle: boolean };
 export type Coordinates = { latitude: number; longitude: number };
 export type PlaceSelection = Coordinates & { source: 'KAKAO' | 'MANUAL'; address: string; placeName: string | null;
   kakaoPlaceId: string | null; categoryName: string | null; selectionToken: string };

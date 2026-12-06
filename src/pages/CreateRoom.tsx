@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, errorMessage } from '../api/client';
+import { api, errorMessage, isSocialAuth } from '../api/client';
 import type { Room, RoomSettings } from '../api/client';
 import { useAuth } from '../auth';
 import { Layout } from '../components/Layout';
 import { EntryHeading } from '../components/EntryHeading';
 import { LegacyIdentities } from '../components/LegacyIdentities';
 import { RoomFields } from '../components/RoomFields';
-import { GoogleButton } from '../components/GoogleButton';
+import { SocialLogin } from '../components/SocialLogin';
 
 const draftKey = 'moilgot-create-room-draft';
 function readDraft() {
@@ -35,7 +35,7 @@ export function CreateRoom() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const usesLoginId = values.participantAuthLevel === 'LENIENT';
-  const requiresGoogle = !usesLoginId && user?.authMethod !== 'GOOGLE';
+  const requiresSocialLogin = !usesLoginId && !isSocialAuth(user?.authMethod);
 
   useEffect(() => { try { sessionStorage.removeItem(draftKey); } catch { /* Draft storage is optional. */ } }, []);
   function saveDraft() {
@@ -43,7 +43,7 @@ export function CreateRoom() {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || requiresGoogle) return;
+    if (busy || requiresSocialLogin) return;
     setBusy(true);
     setError('');
     try {
@@ -88,9 +88,9 @@ export function CreateRoom() {
                 <option value="IMMEDIATE">등록 즉시 공개</option><option value="REVIEW">개최자 승인 후 공개</option>
               </select><span className="hint">승인 후 공개를 선택하면 승인된 장소만 투표할 수 있어요. 이 방식은 개설 후 바꿀 수 없어요.</span></label>,
             }} />
-            {requiresGoogle && <div className="notice"><p>방을 만들려면 구글 로그인이 필요해요.</p><GoogleButton beforeRedirect={saveDraft} /></div>}
+            {requiresSocialLogin && <div className="notice"><p>엄격 방을 만들려면 소셜 로그인이 필요해요.</p><SocialLogin beforeRedirect={saveDraft} /></div>}
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="primary-button full-button" disabled={busy || requiresGoogle}>{busy ? '만드는 중…' : '방 만들기'} <span aria-hidden="true">↗</span></button>
+            <button className="primary-button full-button" disabled={busy || requiresSocialLogin}>{busy ? '만드는 중…' : '방 만들기'} <span aria-hidden="true">↗</span></button>
           </form>}
       </section>}
     </div>

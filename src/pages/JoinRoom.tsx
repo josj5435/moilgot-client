@@ -7,7 +7,7 @@ import { useAuth } from '../auth';
 import { Layout } from '../components/Layout';
 import { EntryHeading } from '../components/EntryHeading';
 import { AccountPanel } from '../components/AccountPanel';
-import { GoogleButton } from '../components/GoogleButton';
+import { SocialLogin } from '../components/SocialLogin';
 import { LegacyIdentities } from '../components/LegacyIdentities';
 
 const inviteDeadline = new Intl.DateTimeFormat('ko-KR', {
@@ -29,6 +29,7 @@ export function JoinRoom() {
   const [retry, setRetry] = useState(0);
   const currentInvite = invite?.code === code?.toUpperCase() ? invite : null;
   const closed = currentInvite?.status === 'CLOSED';
+  const requiresSocialLogin = currentInvite?.requiresSocialLogin ?? currentInvite?.requiresGoogle;
 
   useEffect(() => {
     if (!code || loading) return;
@@ -38,7 +39,7 @@ export function JoinRoom() {
       .then((result) => {
         if (controller.signal.aborted) return;
         setInvite(result);
-        if (result.roomId && (result.isOwner || !result.requiresGoogle)) navigate(`/rooms/${result.roomId}`, { replace: true });
+        if (result.roomId && (result.isOwner || !(result.requiresSocialLogin ?? result.requiresGoogle))) navigate(`/rooms/${result.roomId}`, { replace: true });
       }).catch((error: unknown) => { if (!controller.signal.aborted) setError(errorMessage(error)); })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
@@ -85,9 +86,15 @@ export function JoinRoom() {
           </EntryHeading>
           <div className="entry-content">
             {closed && <p className="join-description">개최자는 마감 후 7일 동안 결과를 볼 수 있어요.</p>}
-            {currentInvite.participantAuthLevel === 'LENIENT' ? <AccountPanel key={`${currentInvite.code}:${reenter}`} code={currentInvite.code} allowRegister={!closed} reenter={reenter} /> : closed || currentInvite.requiresGoogle ? <>
-              {!closed && <p className="join-description">이 모임은 구글 로그인으로 참여해요.</p>}
-              <GoogleButton link={user?.authMethod === 'LOGIN_ID' && user.roomId === currentInvite.roomId} />
+            {currentInvite.participantAuthLevel === 'LENIENT' ? <>
+              <AccountPanel key={`${currentInvite.code}:${reenter}`} code={currentInvite.code} allowRegister={!closed} reenter={reenter} />
+              {closed && <details className="join-help join-result-access">
+                <summary>연결한 소셜 계정으로 결과 보기</summary>
+                <SocialLogin />
+              </details>}
+            </> : closed || requiresSocialLogin ? <>
+              {!closed && <p className="join-description">이 모임은 소셜 로그인으로 참여해요.</p>}
+              <SocialLogin link={user?.authMethod === 'LOGIN_ID' && user.roomId === currentInvite.roomId} />
             </> : <form className="stack-form" onSubmit={join}>
               <label>닉네임
                 <input value={nickname} onChange={(event) => setNickname(event.target.value)} autoComplete="nickname" minLength={2} maxLength={20} required placeholder="2~20자" />

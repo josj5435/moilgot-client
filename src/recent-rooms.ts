@@ -63,7 +63,7 @@ export function recordRoomVisit(room: Room, role: RoomMe['role'], visitedAt = Da
     visitedAt: Math.max(visitedAt, existing?.visitedAt ?? 0),
     availableUntil: role === 'OWNER' ? room.retentionExpiresAt : room.expiresAt,
   };
-  // Strict room details are retrieved only for the signed-in Google account.
+  // Strict room details are retrieved only for the signed-in social account.
   const entry: RecentRoom = room.participantAuthLevel === 'STRICT' ? { ...common, kind: 'STRICT' } : {
     ...common, kind: 'LENIENT', title: room.title, inviteCode: room.inviteCode, expiresAt: room.expiresAt, status: room.status, role,
   };

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { RoomSettings } from '../api/client';
 export const AUTH_DESCRIPTIONS = {
   LENIENT: '비밀번호 없이 방별 아이디와 최초 닉네임으로 참여합니다. 같은 코드+아이디로 다른 기기에서도 복원하지만 아이디를 아는 사람도 같은 기록에 접근할 수 있습니다. 아이디는 마감 후 7일에 삭제됩니다.',
-  STRICT: '구글 로그인 후 닉네임을 설정합니다. 같은 구글 계정의 재입장을 구별하지만 여러 계정을 가진 사람까지 완전히 막지는 못합니다.',
+  STRICT: '지원되는 소셜 계정으로 로그인한 뒤 닉네임을 설정합니다. 같은 계정으로 다시 입장하면 기존 기록을 사용할 수 있어요.',
 };
 export const anonymityLabel: Record<string, string> = { REQUIRED: '의무', OPTIONAL: '선택', DISABLED: '불가능' };
 export function toLocalInput(iso: string) {
@@ -100,12 +100,12 @@ export function RoomFields({ values, onChange, createdAt, creation }: RoomFields
       {creation.identities}
       {email}
       <details className="create-room-options" onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
-        <summary><strong>세부 설정</strong><span>마감 {deadlineText} · {strict ? '구글 참여' : '아이디 참여'}</span></summary>
+        <summary><strong>세부 설정</strong><span>마감 {deadlineText} · {strict ? '소셜 로그인' : '아이디 참여'}</span></summary>
         <div className="stack-form create-room-option-fields">
           {deadline}
           <label>참여 방식<select value={values.participantAuthLevel} onChange={(event) => update('participantAuthLevel', event.target.value as RoomSettings['participantAuthLevel'])}>
-            <option value="LENIENT">아이디로 참여</option><option value="STRICT">구글 로그인으로 참여</option>
-          </select><span className="hint">{strict ? '개최자와 참여자 모두 구글 로그인이 필요해요.' : '비밀번호 없이 아이디로 참여해요. 아이디를 아는 사람도 같은 권한으로 접근할 수 있어요.'}</span></label>
+            <option value="LENIENT">아이디로 참여</option><option value="STRICT">소셜 로그인으로 참여</option>
+          </select><span className="hint">{strict ? '개최자와 참여자 모두 소셜 로그인이 필요해요.' : '비밀번호 없이 아이디로 참여해요. 아이디를 아는 사람도 같은 권한으로 접근할 수 있어요.'}</span></label>
           {creation.candidateReview}
           {anonymityAndLimit}
           {visibility}
@@ -117,7 +117,7 @@ export function RoomFields({ values, onChange, createdAt, creation }: RoomFields
 
   return <div className="stack-form room-fields">
     {title}
-    <fieldset><legend>참여자 인증 수준</legend><div className="choice-grid">{(['LENIENT', 'STRICT'] as const).map((level) => <label key={level} className={`choice ${values.participantAuthLevel === level ? 'selected' : ''}`}><input type="radio" name="authLevel" value={level} checked={values.participantAuthLevel === level} onChange={() => update('participantAuthLevel', level)} /><strong>{level === 'LENIENT' ? '관대 · 편하게 참여' : '엄격 · 구글 인증'}</strong><span>{AUTH_DESCRIPTIONS[level]}</span></label>)}</div></fieldset>
+    <fieldset><legend>참여자 인증 수준</legend><div className="choice-grid">{(['LENIENT', 'STRICT'] as const).map((level) => <label key={level} className={`choice ${values.participantAuthLevel === level ? 'selected' : ''}`}><input type="radio" name="authLevel" value={level} checked={values.participantAuthLevel === level} onChange={() => update('participantAuthLevel', level)} /><strong>{level === 'LENIENT' ? '관대 · 편하게 참여' : '엄격 · 소셜 인증'}</strong><span>{AUTH_DESCRIPTIONS[level]}</span></label>)}</div></fieldset>
     {anonymityAndLimit}
     <p className="hint">현재 등록된 장소 수로 제한합니다. 삭제하면 다시 등록할 수 있으며, 제한을 낮춰도 기존 장소는 유지됩니다.</p>
     {visibility}

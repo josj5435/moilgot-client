@@ -6,7 +6,8 @@ const storageKey = 'moilgot-supabase';
 const flowKey = `${storageKey}-flow`;
 const verifierKey = `${storageKey}-code-verifier`;
 const maxFlowAge = 10 * 60_000;
-type Flow = { returnTo: string; link: boolean; startedAt: number; csrf: string };
+export type OAuthProvider = 'google' | 'custom:naver';
+type Flow = { returnTo: string; link: boolean; startedAt: number; csrf: string; provider?: OAuthProvider };
 
 function browserClient(config: SupabaseAuthConfig) {
   const memory = new Map<string, string>();
@@ -27,22 +28,22 @@ function safeReturnPath(value: string) {
   return /^\/(?:my-rooms|join(?:\/[A-Za-z0-9]{5})?|rooms\/(?:new|[0-9a-f-]{36}))?$/.test(value) ? value : '/my-rooms';
 }
 
-export function pendingGoogleReturnPath() {
+export function pendingOAuthReturnPath() {
   try {
     const pending = JSON.parse(sessionStorage.getItem(flowKey) ?? 'null') as Flow | null;
     return safeReturnPath(pending?.returnTo ?? '/my-rooms');
   } catch { return '/my-rooms'; }
 }
 
-export async function startGoogleOAuth(config: SupabaseAuthConfig, link: boolean, beforeRedirect?: () => void) {
+export async function startOAuth(config: SupabaseAuthConfig, provider: OAuthProvider, link: boolean, beforeRedirect?: () => void) {
   const { token: csrf } = await getCsrf();
-  const flow: Flow = { returnTo: safeReturnPath(location.pathname), link, startedAt: Date.now(), csrf };
+  const flow: Flow = { returnTo: safeReturnPath(location.pathname), link, startedAt: Date.now(), csrf, provider };
   const client = browserClient(config);
   try {
-    const { data, error } = await client.auth.signInWithOAuth({ provider: 'google', options: {
+    const { data, error } = await client.auth.signInWithOAuth({ provider, options: {
       redirectTo: `${location.origin}/auth/callback`, skipBrowserRedirect: true,
     } });
-    if (error || !data.url) throw new Error('구글 로그인 화면을 열지 못했어요. 다시 시도해 주세요.');
+    if (error || !data.url) throw new Error('로그인 화면을 열지 못했어요. 다시 시도해 주세요.');
     sessionStorage.setItem(flowKey, JSON.stringify(flow));
     beforeRedirect?.();
     window.location.assign(data.url);
@@ -53,7 +54,7 @@ export async function startGoogleOAuth(config: SupabaseAuthConfig, link: boolean
   } finally { await client.auth.dispose(); }
 }
 
-export async function finishGoogleOAuth(config: SupabaseAuthConfig) {
+export async function finishOAuth(config: SupabaseAuthConfig) {
   const callback = new URL(window.location.href);
   const code = callback.searchParams.get('code');
   window.history.replaceState(window.history.state, '', '/auth/callback');
@@ -68,7 +69,8 @@ export async function finishGoogleOAuth(config: SupabaseAuthConfig) {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session) throw new Error('로그인 요청을 확인하지 못했어요. 다시 시도해 주세요.');
     await api(flow.link ? '/auth/supabase/link' : '/auth/supabase', {
-      method: 'POST', authProof: { token: data.session.access_token, csrf: flow.csrf },
+      method: 'POST', body: { provider: flow.provider ?? 'google' },
+      authProof: { token: data.session.access_token, csrf: flow.csrf },
     });
     return safeReturnPath(flow.returnTo);
   } finally {
