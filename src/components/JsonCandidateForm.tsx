@@ -12,6 +12,7 @@ type ImportRow = {
   place: ImportPlace;
   selection?: PlaceSelection;
   recommendationSource?: 'AI' | 'KAKAO';
+  reasonSource?: 'AI' | 'KAKAO';
   request?: Registration;
   candidate?: Candidate;
   error?: string;
@@ -145,15 +146,18 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
     setRows([]);
     try {
       const { recommendations } = await api<{
-        recommendations: { selection: PlaceSelection; recommendationReason: string; source?: 'AI' | 'KAKAO' }[];
+        recommendations: {
+          selection: PlaceSelection; recommendationReason: string; source?: 'AI' | 'KAKAO'; reasonSource?: 'AI' | 'KAKAO';
+        }[];
       }>(
         '/rooms/' + room.id + '/ai-recommendations',
         { method: 'POST', body: { count: requested, region: region.trim(), conditions: conditions.trim() }, signal: controller.signal },
       );
       if (controller.signal.aborted) return;
-      setRows(recommendations.map(({ selection, recommendationReason, source }) => ({
+      setRows(recommendations.map(({ selection, recommendationReason, source, reasonSource }) => ({
         selection,
         recommendationSource: source,
+        reasonSource,
         place: { address: selection.address, placeName: selection.placeName ?? '', addressDetail: '', recommendationReason },
       })));
       if (!recommendations.length) {
@@ -264,8 +268,11 @@ export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationL
         <strong>{row.place.placeName || row.candidate?.address || row.place.address}</strong>
         {row.place.placeName && <span>{row.candidate?.address ?? row.place.address}</span>}
         {row.place.addressDetail && <span>{row.place.addressDetail}</span>}
-        {row.place.recommendationReason && <span>{row.place.recommendationReason}</span>}
         {row.recommendationSource === 'KAKAO' && <span className="hint">카카오맵 주변 검색 결과</span>}
+        {row.place.recommendationReason && (fromAi ? <div className="ai-candidate-reason">
+          <strong>{row.reasonSource === 'KAKAO' ? '카카오맵 장소 정보' : 'AI 추천 이유'}</strong>
+          <p>{row.place.recommendationReason}</p>
+        </div> : <span>{row.place.recommendationReason}</span>)}
         {row.error && <span className="form-error">{row.error}</span>}
         {row.candidate && <span className="json-result">{row.candidate.reviewStatus === 'PENDING' ? '승인 대기' : row.candidate.reviewStatus === 'REJECTED' ? '반려' : '등록 완료'}</span>}
         {fromAi && !row.candidate && <button type="button" className="text-button" disabled={locked}
