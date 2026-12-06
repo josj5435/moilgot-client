@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, errorMessage } from '../api/client';
 import type { Candidate, Coordinates, Room, RoomMe } from '../api/client';
+import { readAccuratePosition, TARGET_LOCATION_ACCURACY } from '../api/geolocation';
 import { CandidateForm } from './CandidateForm';
 import { JsonCandidateForm } from './JsonCandidateForm';
 import { PlacesMap } from './PlacesMap';
@@ -10,6 +11,7 @@ import { CandidateVotersDialog, VotersButton } from './CandidateVoters';
 import { RoomCountdown } from './RoomCountdown';
 
 const LOCATION_SUCCESS_MESSAGE = '현재 위치를 지도와 검색에 반영했어요.';
+const APPROXIMATE_LOCATION_PREFIX = '대략적인 위치를 반영했어요.';
 
 export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: RoomMe; children: ReactNode; onRefresh: () => void }) {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
@@ -32,6 +34,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   const [locationMessage, setLocationMessage] = useState('');
   const [locationPrompt, setLocationPrompt] = useState<boolean | null>(null);
   const deleteDialog = useRef<HTMLDialogElement>(null);
+  const stopReadingPosition = useRef<(() => void) | null>(null);
   const mounted = useRef(true);
   const activeRequest = useRef<AbortController | null>(null);
   const generation = useRef(0);
@@ -101,28 +104,47 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     return () => { element?.close(); previous?.focus(); };
   }, [deleting]);
   useEffect(() => {
-    if (locationMessage !== LOCATION_SUCCESS_MESSAGE) return;
-    const timer = window.setTimeout(() => setLocationMessage((current) => current === LOCATION_SUCCESS_MESSAGE ? '' : current), 1500);
+    const duration = locationMessage === LOCATION_SUCCESS_MESSAGE ? 1500
+      : locationMessage.startsWith(APPROXIMATE_LOCATION_PREFIX) ? 4500 : 0;
+    if (!duration) return;
+    const timer = window.setTimeout(() => setLocationMessage((current) => current === locationMessage ? '' : current), duration);
     return () => window.clearTimeout(timer);
   }, [locationMessage]);
   const readPosition = useCallback((centerMap: boolean) => {
+    if (!centerMap && stopReadingPosition.current) return;
     setLocationPrompt(false);
-    if (!navigator.geolocation) {
+    const geolocation = navigator.geolocation;
+    if (!geolocation) {
       if (centerMap) setLocationMessage('이 브라우저에서는 위치를 확인할 수 없어요. 주소 검색으로 참여해 주세요.');
       return;
     }
-    setLocating(true);
-    if (centerMap) setLocationMessage('위치를 확인하고 있어요.');
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
+    stopReadingPosition.current?.();
+    if (centerMap) { setLocating(true); setLocationMessage('위치를 확인하고 있어요.'); }
+    stopReadingPosition.current = readAccuratePosition(geolocation, ({ coords }) => {
+      stopReadingPosition.current = null;
       if (!mounted.current) return;
       const current = { latitude: coords.latitude, longitude: coords.longitude };
       setPosition(current); setLocating(false);
-      if (centerMap) { setMapCenter(current); setLocationMessage(LOCATION_SUCCESS_MESSAGE); }
+      if (centerMap) {
+        setMapCenter(current);
+        const accuracy = Math.ceil(coords.accuracy).toLocaleString('ko-KR');
+        setLocationMessage(coords.accuracy <= TARGET_LOCATION_ACCURACY ? LOCATION_SUCCESS_MESSAGE
+          : `${APPROXIMATE_LOCATION_PREFIX} 추정 오차 반경은 약 ${accuracy} m예요.`);
+      }
     }, (error) => {
+      stopReadingPosition.current = null;
       if (!mounted.current) return;
       setLocating(false);
-      if (centerMap) setLocationMessage(error.code === 1 ? '위치 권한이 없어 기본 지도를 표시해요. 주소로 검색할 수 있습니다.' : '현재 위치를 확인하지 못했어요. 주소로 검색할 수 있습니다.');
-    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+      if (error.code === error.PERMISSION_DENIED) {
+        setPosition(null);
+        setMapCenter(null);
+      }
+      if (centerMap) setLocationMessage(error.code === error.PERMISSION_DENIED ? '위치 권한이 없어요. 주소로 장소를 검색할 수 있습니다.' : '현재 위치를 확인하지 못했어요. 주소로 검색할 수 있습니다.');
+    });
+  }, []);
+  useEffect(() => () => {
+    stopReadingPosition.current?.();
+    stopReadingPosition.current = null;
   }, []);
   const locate = useCallback(() => readPosition(true), [readPosition]);
   useEffect(() => {
