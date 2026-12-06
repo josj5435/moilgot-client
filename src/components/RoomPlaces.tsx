@@ -9,6 +9,8 @@ import { VoteControls } from './VoteControls';
 import { CandidateVotersDialog, VotersButton } from './CandidateVoters';
 import { RoomCountdown } from './RoomCountdown';
 
+type PlacesConfig = { searchAvailable: boolean; jsonImportSupported?: boolean; aiRecommendationLimit?: number };
+
 export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: RoomMe; children: ReactNode; onRefresh: () => void }) {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [reviewCandidates, setReviewCandidates] = useState<Candidate[]>([]);
@@ -21,8 +23,8 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
   const [voteError, setVoteError] = useState('');
   const [pendingVotes, setPendingVotes] = useState<ReadonlyMap<string, Candidate['myVote']>>(() => new Map());
   const [loaded, setLoaded] = useState(false);
-  const [{ searchAvailable, jsonImportSupported }, setPlacesConfig] = useState<{ searchAvailable: boolean; jsonImportSupported?: boolean }>({ searchAvailable: false });
-  const [register, setRegister] = useState<'manual' | 'json' | null>(null);
+  const [{ searchAvailable, jsonImportSupported, aiRecommendationLimit = 0 }, setPlacesConfig] = useState<PlacesConfig>({ searchAvailable: false });
+  const [register, setRegister] = useState<'manual' | 'json' | 'ai' | null>(null);
   const [deleting, setDeleting] = useState<Candidate | null>(null), [busy, setBusy] = useState(false);
   const [votersId, setVotersId] = useState<string | null>(null);
   const [position, setPosition] = useState<Coordinates | null>(null);
@@ -82,7 +84,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
     latestLoad.current = load;
     void load();
     const configController = new AbortController();
-    api<{ searchAvailable: boolean; jsonImportSupported?: boolean }>('/places/config', { signal: configController.signal })
+    api<PlacesConfig>('/places/config', { signal: configController.signal })
       .then((data) => { if (mounted.current && !configController.signal.aborted) setPlacesConfig(data); }).catch(() => {});
     const interval = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
     const resume = () => { if (!document.hidden) { void load(); onRefresh(); } };
@@ -193,6 +195,7 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
       {children}
       <section className="dashboard-section candidates-section"><div className="candidate-list-heading"><h2>추천 장소 <span>{candidates.length}</span></h2><div className="candidate-register-actions">
         {jsonImportSupported && <button className="secondary-button" disabled={!canContribute || me.remainingSuggestions < 1} onClick={() => { setNotice(''); setRegister('json'); }}>JSON 등록</button>}
+        {aiRecommendationLimit > 0 && <button className="secondary-button" disabled={!canContribute || me.remainingSuggestions < 1} onClick={() => { setNotice(''); setRegister('ai'); }}>AI로 추천받기</button>}
         <button className="primary-button" disabled={!canContribute || me.remainingSuggestions < 1} onClick={() => { setNotice(''); setRegister('manual'); }}>+ 등록</button>
       </div></div>
         <p className="hint">내 장소 {me.currentCandidateCount}개 · 추가 등록 가능 {me.remainingSuggestions}개</p>
@@ -231,7 +234,8 @@ export function RoomPlaces({ room, me, children, onRefresh }: { room: Room; me: 
       votersPublic={room.voteVisibility === 'PUBLIC'} onShowVoters={showVoters}
       onVote={vote} canVote={canContribute} voteError={voteError} /></div>
     {register === 'manual' && canContribute && <CandidateForm room={room} me={me} position={position} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} onCreated={candidateCreated} />}
-    {register === 'json' && canContribute && <JsonCandidateForm room={room} me={me} searchAvailable={searchAvailable} onClose={() => setRegister(null)} onRefresh={refreshAll} />}
+    {(register === 'json' || register === 'ai') && canContribute && <JsonCandidateForm key={register} room={room} me={me} searchAvailable={searchAvailable}
+      aiRecommendationLimit={register === 'ai' ? aiRecommendationLimit : undefined} onClose={() => setRegister(null)} onRefresh={refreshAll} />}
     {votersCandidate && <CandidateVotersDialog room={room} candidate={votersCandidate} onClose={() => setVotersId(null)} />}
     {deleting && <dialog ref={deleteDialog} className="confirm-dialog" onCancel={(event) => { if (busy) event.preventDefault(); else setDeleting(null); }}><h2>이 장소를 삭제할까요?</h2><p><strong>{deleting.placeName || deleting.address}</strong></p><p>{deleting.reviewStatus === 'APPROVED' ? '이 장소와 연결된 투표가 목록에서 제외됩니다.' : '이 장소의 검토 상태가 목록에서 사라집니다.'}</p><div className="inline-actions"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(null)}>취소</button><button className="primary-button" disabled={busy} onClick={() => void remove()}>{busy ? '삭제 중…' : '삭제 확인'}</button></div></dialog>}
   </>;

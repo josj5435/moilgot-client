@@ -25,7 +25,7 @@
 .candidate-list-heading { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .candidate-list-heading h2 { margin: 0; font-size: 15px; }
 .candidate-list-heading h2 span { display: inline-block; color: #729252; margin-left: 5px; }
-.candidate-register-actions { display: flex; gap: 6px; margin-left: auto; }
+.candidate-register-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .candidate-register-actions button { padding: 8px 10px; font-size: 11px; white-space: nowrap; }
 .candidates-section .segmented { margin: 18px 0 14px; }
 .candidate-filter { display: grid; gap: 8px; color: #7d886f; font-size: 11px; }

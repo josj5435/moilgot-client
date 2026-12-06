@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { api, ApiError, errorMessage } from '../api/client';
 import type { Candidate, PlaceSelection, Room, RoomMe } from '../api/client';
 import { MAX_IMPORT_SIZE, parsePlaceJson, placeJsonPrompt } from '../api/candidate-import';
@@ -10,6 +10,7 @@ type Registration = Omit<ImportPlace, 'address' | 'isAnonymous'> & {
 };
 type ImportRow = {
   place: ImportPlace;
+  selection?: PlaceSelection;
   request?: Registration;
   candidate?: Candidate;
   error?: string;
@@ -23,21 +24,35 @@ function shouldStop(error: unknown) {
     (error.status >= 500 || [401, 403, 410, 429].includes(error.status) || stopBatchCodes.has(error.code)));
 }
 
-async function prepareRegistration(place: ImportPlace, room: Room, signal: AbortSignal): Promise<Registration> {
-  const { address, isAnonymous: requested, ...fields } = place;
+async function prepareRegistration(row: ImportRow, room: Room, signal: AbortSignal): Promise<Registration> {
+  const { address, isAnonymous: requested, ...fields } = row.place;
   const isAnonymous = requested ?? (room.anonymityPolicy === 'REQUIRED');
   if ((room.anonymityPolicy === 'REQUIRED' && !isAnonymous) || (room.anonymityPolicy === 'DISABLED' && isAnonymous)) {
     throw new Error('JSON의 익명 설정이 이 방의 규칙과 맞지 않아요.');
   }
-  const params = new URLSearchParams({ roomId: room.id, query: address, exact: 'true' });
-  const resolved = await api<{ items: PlaceSelection[]; isEnd: boolean }>(`/addresses/search?${params}`, { signal });
-  if (!resolved.items.length && resolved.isEnd) throw new Error('일치하는 주소를 찾지 못했어요. 건물번호나 지번을 확인해 주세요.');
-  if (resolved.items.length !== 1 || !resolved.isEnd) throw new Error('주소를 하나로 특정할 수 없어요. 지역과 건물번호를 확인해 주세요.');
-  return { ...fields, isAnonymous, selectionToken: resolved.items[0].selectionToken, settingsVersion: room.version, clientRequestId: crypto.randomUUID() };
+  let selectionToken = row.selection?.selectionToken;
+  if (!selectionToken && row.selection) {
+    const { kakaoPlaceId, latitude, longitude } = row.selection;
+    const params = new URLSearchParams({
+      roomId: room.id, query: fields.placeName, latitude: String(latitude), longitude: String(longitude),
+    });
+    const { items } = await api<{ items: PlaceSelection[] }>('/places/search?' + params, { signal });
+    selectionToken = items.find((item) => item.kakaoPlaceId === kakaoPlaceId)?.selectionToken;
+    if (!selectionToken) throw new Error('장소 정보를 다시 확인하지 못했어요. AI 추천을 다시 받아 주세요.');
+  }
+  if (!selectionToken) {
+    const params = new URLSearchParams({ roomId: room.id, query: address, exact: 'true' });
+    const resolved = await api<{ items: PlaceSelection[]; isEnd: boolean }>('/addresses/search?' + params, { signal });
+    if (!resolved.items.length && resolved.isEnd) throw new Error('일치하는 주소를 찾지 못했어요. 건물번호나 지번을 확인해 주세요.');
+    if (resolved.items.length !== 1 || !resolved.isEnd) throw new Error('주소를 하나로 특정할 수 없어요. 지역과 건물번호를 확인해 주세요.');
+    selectionToken = resolved.items[0].selectionToken;
+  }
+  return { ...fields, isAnonymous, selectionToken, settingsVersion: room.version, clientRequestId: crypto.randomUUID() };
 }
 
-export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefresh }: {
+export function JsonCandidateForm({ room, me, searchAvailable, aiRecommendationLimit, onClose, onRefresh }: {
   room: Room; me: RoomMe; searchAvailable: boolean; onClose: () => void; onRefresh: () => Promise<void>;
+  aiRecommendationLimit?: number;
 }) {
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -50,10 +65,17 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [copyFallback, setCopyFallback] = useState('');
+  const fromAi = aiRecommendationLimit !== undefined;
+  const maxRecommendations = Math.min(aiRecommendationLimit ?? 0, me.remainingSuggestions);
+  const [count, setCount] = useState(() => String(Math.min(3, maxRecommendations)));
+  const [region, setRegion] = useState('');
+  const [conditions, setConditions] = useState('');
+  const [recommending, setRecommending] = useState(false);
+  const [recommendationStatus, setRecommendationStatus] = useState('');
   const completed = rows.filter((row) => row.candidate && row.candidate.reviewStatus !== 'REJECTED').length;
   const pending = rows.filter((row) => row.candidate?.reviewStatus === 'PENDING').length;
   const remaining = rows.filter((row) => !row.candidate).length;
-  const locked = reading || saving;
+  const locked = reading || saving || recommending;
 
   useEffect(() => {
     const element = dialog.current;
@@ -104,8 +126,41 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
     } catch (cause) { setRows([]); setError(errorMessage(cause)); }
   }
 
+  async function recommend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const requested = Number(count);
+    if (locked || !searchAvailable || !me.canContribute || !region.trim() || !conditions.trim()
+      || !Number.isInteger(requested) || requested < 1 || requested > maxRecommendations) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setRecommending(true);
+    setError('');
+    setRecommendationStatus('');
+    setRows([]);
+    try {
+      const { recommendations } = await api<{ recommendations: { selection: PlaceSelection; recommendationReason: string }[] }>(
+        '/rooms/' + room.id + '/ai-recommendations',
+        { method: 'POST', body: { count: requested, region: region.trim(), conditions: conditions.trim() }, signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      setRows(recommendations.map(({ selection, recommendationReason }) => ({
+        selection,
+        place: { address: selection.address, placeName: selection.placeName ?? '', addressDetail: '', recommendationReason },
+      })));
+      if (!recommendations.length) {
+        setRecommendationStatus('카카오맵에서 확인된 새 장소가 없어요. 지역을 구체적으로 입력하거나 조건을 바꿔 보세요.');
+      } else if (recommendations.length < requested) {
+        setRecommendationStatus('확인된 새 장소 ' + recommendations.length + '개를 찾았어요.');
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(errorMessage(cause));
+    } finally {
+      if (!controller.signal.aborted) setRecommending(false);
+    }
+  }
+
   async function register() {
-    if (saving || !searchAvailable || !me.canContribute || !remaining) return;
+    if (locked || !searchAvailable || !me.canContribute || !remaining) return;
     const controller = new AbortController();
     active.current = controller;
     setSaving(true);
@@ -117,7 +172,7 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
         const row: ImportRow = { ...item, error: undefined };
         let stop = false;
         try {
-          row.request ??= await prepareRegistration(row.place, room, controller.signal);
+          row.request ??= await prepareRegistration(row, room, controller.signal);
           const result = await api<{ candidate: Candidate }>(`/rooms/${room.id}/candidates`, {
             method: 'POST', body: row.request, signal: controller.signal,
           });
@@ -129,7 +184,12 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
         } catch (cause) {
           if (controller.signal.aborted) return;
           row.error = errorMessage(cause);
-          if (cause instanceof ApiError && refreshRequestCodes.has(cause.code)) row.request = undefined;
+          if (cause instanceof ApiError && refreshRequestCodes.has(cause.code)) {
+            row.request = undefined;
+            if (cause.code === 'LOCATION_SELECTION_EXPIRED' && row.selection) {
+              row.selection = { ...row.selection, selectionToken: '' };
+            }
+          }
           stop = shouldStop(cause);
         }
         batch[index] = row;
@@ -143,12 +203,32 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
   }
 
   return <dialog ref={dialog} className="place-dialog json-place-dialog" aria-labelledby={headingId}
-    onCancel={(event) => { if (locked) event.preventDefault(); else onClose(); }}>
+    onCancel={(event) => { if (reading || saving) event.preventDefault(); else onClose(); }}>
     <header className="dialog-heading">
-      <h2 id={headingId}>JSON으로 장소 등록</h2>
+      <h2 id={headingId}>{fromAi ? 'AI로 장소 추천받기' : 'JSON으로 장소 등록'}</h2>
       <p>현재 {me.currentCandidateCount}개 등록 · {me.remainingSuggestions}개 더 등록할 수 있어요.</p>
-      <button type="button" className="info-close" aria-label="JSON 등록 창 닫기" disabled={locked} onClick={onClose}>×</button>
+      <button type="button" className="info-close" aria-label={fromAi ? 'AI 추천 창 닫기' : 'JSON 등록 창 닫기'} disabled={reading || saving} onClick={onClose}>×</button>
     </header>
+    {fromAi ? <form className="stack-form json-import-fields" onSubmit={(event) => void recommend(event)} aria-busy={recommending}>
+      <div className="field-row">
+        <label>추천 개수
+          <input type="number" min={1} max={Math.max(1, maxRecommendations)} value={count} required
+            onChange={(event) => setCount(event.target.value)} disabled={locked || maxRecommendations < 1} />
+        </label>
+        <label>지역 또는 장소
+          <input value={region} maxLength={100} placeholder="수원 아주대 정문 근처" required
+            onChange={(event) => setRegion(event.target.value)} disabled={locked} />
+        </label>
+      </div>
+      <label>모임 조건
+        <textarea rows={3} maxLength={500} value={conditions} placeholder="6명, 1인당 2만 원 이내, 대화하기 조용한 식당" required
+          onChange={(event) => setConditions(event.target.value)} disabled={locked} />
+      </label>
+      <p className="hint">입력 내용은 Gemini로 전송돼요. 카카오맵으로 확인한 새 장소만 표시해요.</p>
+      <button type="submit" className="primary-button" disabled={locked || !searchAvailable || maxRecommendations < 1 || !region.trim() || !conditions.trim()}>
+        {recommending ? '장소를 찾는 중…' : '추천받기'}
+      </button>
+    </form> : <>
     <div className="json-copy-actions">
       <button type="button" className="secondary-button" disabled={saving} onClick={() => void copyPrompt()}>AI 프롬프트 복사</button>
     </div>
@@ -163,18 +243,23 @@ export function JsonCandidateForm({ room, me, searchAvailable, onClose, onRefres
         <input type="file" accept=".json,application/json" disabled={locked} onChange={(event) => void openFile(event)} />
         {fileName && <span className="hint">{fileName}</span>}
       </label>
-      {error && <p className="form-error" role="alert">{error}</p>}
       <button type="button" className="secondary-button" disabled={locked || !value.trim() || rows.length > 0} onClick={preview}>장소 미리보기</button>
     </div>
+    </>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {recommending && <p className="hint" role="status">AI가 제안한 장소를 카카오맵에서 확인하고 있어요.</p>}
+    {recommendationStatus && <p className="hint" role="status">{recommendationStatus}</p>}
     {rows.length > 0 && <section className="json-preview" aria-label="등록할 장소">
       <h3>장소 {rows.length}개</h3>
-      <ol>{rows.map((row, index) => <li key={index}>
+      <ol>{rows.map((row, index) => <li key={row.selection?.kakaoPlaceId ?? index}>
         <strong>{row.place.placeName || row.candidate?.address || row.place.address}</strong>
         {row.place.placeName && <span>{row.candidate?.address ?? row.place.address}</span>}
         {row.place.addressDetail && <span>{row.place.addressDetail}</span>}
         {row.place.recommendationReason && <span>{row.place.recommendationReason}</span>}
         {row.error && <span className="form-error">{row.error}</span>}
         {row.candidate && <span className="json-result">{row.candidate.reviewStatus === 'PENDING' ? '승인 대기' : row.candidate.reviewStatus === 'REJECTED' ? '반려' : '등록 완료'}</span>}
+        {fromAi && !row.candidate && <button type="button" className="text-button" disabled={locked}
+          aria-label={(row.place.placeName || row.place.address) + ' 제외'} onClick={() => setRows((current) => current.filter((item) => item !== row))}>제외</button>}
       </li>)}</ol>
       <p className="hint" role="status">{saving ? '주소를 확인하고 등록하고 있어요…' : rows.some((row) => row.error || row.candidate) ? `접수 ${completed}개${pending ? ` · 승인 대기 ${pending}개` : ''} · 미등록 ${rows.length - completed}개` : '주소를 확인한 뒤 등록해 주세요.'}</p>
       {remaining > 0 && <button type="button" className="primary-button full-button" disabled={locked || !searchAvailable || !me.canContribute} onClick={() => void register()}>
