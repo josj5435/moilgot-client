@@ -73,9 +73,11 @@ export function SocialLogin({ link = false, allowSeparateLogin = false, onSucces
   if (supabase) return <div className="google-area">
     <div className="social-login-actions">
       {only !== 'custom:naver' && <button type="button" className="secondary-button" disabled={Boolean(redirecting)} onClick={() => void redirect('google')}>
+        <span className="social-login-logo google-login-logo" aria-hidden="true" />
         {redirecting === 'google' ? '구글 로그인으로 이동 중…' : link ? '구글 계정 연결' : 'Google로 계속하기'}
       </button>}
       {naverEnabled && only !== 'google' && <button type="button" className="primary-button naver-login-button" disabled={Boolean(redirecting)} onClick={() => void redirect('custom:naver')}>
+        <span className="social-login-logo naver-login-logo" aria-hidden="true" />
         {redirecting === 'custom:naver' ? '네이버 로그인으로 이동 중…' : link ? '네이버 계정 연결' : '네이버로 계속하기'}
       </button>}
     </div>
