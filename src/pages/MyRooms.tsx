@@ -75,9 +75,6 @@ export function MyRooms() {
     const status = entry.status === 'CLOSED' || Date.parse(entry.expiresAt) <= now ? 'CLOSED' : 'OPEN';
     return [{ ...entry, status, href: `/join/${entry.inviteCode}?mode=login` }];
   });
-  const recentIds = new Set(recentList.map((room) => room.id));
-  const otherSocialRooms = socialList?.rooms.filter((room) => !recentIds.has(room.id)) ?? [];
-
   return <Layout>
     <div className="flow-heading"><h1>내 모임 보기</h1></div>
     <LegacyIdentities />
@@ -92,9 +89,9 @@ export function MyRooms() {
       </section>
       {loading || (socialUserId && !socialList) ? <p role="status">계정으로 참여한 모임을 확인하고 있어요…</p>
         : socialList?.error ? <p role="alert" className="form-error">{socialList.error}</p>
-        : socialList ? (otherSocialRooms.length > 0 || socialList.rooms.length === 0) && <section className="form-card" aria-labelledby="social-rooms-heading">
+        : socialList ? <section className="form-card" aria-labelledby="social-rooms-heading">
           <h2 id="social-rooms-heading">계정으로 참여한 모임</h2>
-          {otherSocialRooms.length ? otherSocialRooms.map((room) => <RoomRow key={room.id} room={{ ...room, href: `/rooms/${room.id}` }} />)
+          {socialList.rooms.length ? socialList.rooms.map((room) => <RoomRow key={room.id} room={{ ...room, href: `/rooms/${room.id}` }} />)
             : <p className="my-rooms-empty">계정으로 참여한 모임이 없어요.</p>}
         </section>
         : user?.authMethod !== 'GUEST_LEGACY' && <section className="form-card" aria-labelledby="social-rooms-heading">

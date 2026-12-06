@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, errorMessage } from '../api/client';
+import { api, errorMessage, isSocialAuth } from '../api/client';
 import { useAuth } from '../auth';
 
 export function AccountPanel({ code, allowRegister = true, reenter = false }: { code: string; allowRegister?: boolean; reenter?: boolean }) {
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>(allowRegister && !reenter ? 'register' : 'login');
   const [username, setUsername] = useState('');
@@ -38,6 +38,7 @@ export function AccountPanel({ code, allowRegister = true, reenter = false }: { 
   }
 
   return <section className="join-account" aria-label={allowRegister ? '방 아이디로 참여' : '개최자 아이디로 결과 확인'}>
+    {isSocialAuth(user?.authMethod) && <p className="hint">입장하면 이 모임이 현재 소셜 계정의 내 모임에 저장돼요.</p>}
     {allowRegister && <div className="segmented join-methods" role="group" aria-label="참여 방법">
       <button type="button" aria-pressed={registering} disabled={busy} onClick={() => changeMode('register')}>처음 참여</button>
       <button type="button" aria-pressed={!registering} disabled={busy} onClick={() => changeMode('login')}>다시 입장</button>

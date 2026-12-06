@@ -94,7 +94,7 @@ export function JoinRoom() {
               </details>}
             </> : closed || requiresSocialLogin ? <>
               {!closed && <p className="join-description">이 모임은 소셜 로그인으로 참여해요.</p>}
-              <SocialLogin link={user?.authMethod === 'LOGIN_ID' && user.roomId === currentInvite.roomId} />
+              <SocialLogin link={user?.authMethod === 'LOGIN_ID' && user.roomId === currentInvite.roomId && !user.hasGoogle && !user.hasNaver} />
             </> : <form className="stack-form" onSubmit={join}>
               <label>닉네임
                 <input value={nickname} onChange={(event) => setNickname(event.target.value)} autoComplete="nickname" minLength={2} maxLength={20} required placeholder="2~20자" />
